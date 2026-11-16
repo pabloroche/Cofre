@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Cofre">
+  <!-- Logo de Cofre: cofre del tesoro plano, teal y dorado. Sin foto, solo vectores. -->
+  <rect width="200" height="200" rx="44" fill="#0f766e"/>
+  <!-- monedas -->
+  <g fill="#fbbf24">
+    <circle cx="74" cy="66" r="14"/>
+    <circle cx="100" cy="58" r="14"/>
+    <circle cx="126" cy="66" r="14"/>
+  </g>
+  <g fill="#f59e0b">
+    <circle cx="74" cy="66" r="7"/>
+    <circle cx="100" cy="58" r="7"/>
+    <circle cx="126" cy="66" r="7"/>
+  </g>
+  <!-- tapa del cofre -->
+  <path d="M48 96 v-6 a52 32 0 0 1 104 0 v6 z" fill="#115e59"/>
+  <!-- cuerpo del cofre -->
+  <rect x="48" y="96" width="104" height="58" rx="8" fill="#14b8a6"/>
+  <!-- banda dorada -->
+  <rect x="92" y="64" width="16" height="90" fill="#fbbf24"/>
+  <!-- cerradura -->
+  <rect x="86" y="100" width="28" height="24" rx="6" fill="#f59e0b"/>
+  <circle cx="100" cy="110" r="5" fill="#78350f"/>
+  <!-- base -->
+  <rect x="48" y="146" width="104" height="8" rx="4" fill="#115e59"/>
+  <!-- destellos -->
+  <path d="M162 52 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z" fill="#fde68a"/>
+  <path d="M38 44 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2 z" fill="#fde68a"/>
+</svg>

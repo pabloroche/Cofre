@@ -1,0 +1,47 @@
+/* Cofre — móvil primero, se expande en escritorio. */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f3f4f6; color: #111827; }
+.app { max-width: 720px; margin: 0 auto; padding: 0 12px 90px; }
+header { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 4px 4px; }
+header h1 { margin: 0; color: #0f766e; font-size: 1.6rem; }
+header span { font-size: 0.8rem; color: #6b7280; }
+main h3 { margin: 20px 4px 8px; }
+.card { background: #fff; border-radius: 12px; padding: 14px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.balance { background: #0f766e; color: #fff; }
+.balance strong { display: block; font-size: 2rem; margin: 4px 0; }
+.balance span, .balance small { color: #ccfbf1; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.between { justify-content: space-between; }
+.row > input, .row > select { flex: 1; min-width: 120px; }
+input, select, button { font-size: 1rem; padding: 10px 12px; border-radius: 10px; border: 1px solid #d1d5db; }
+input, select { background: #fff; width: 100%; }
+button { background: #0f766e; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+button:disabled { opacity: 0.5; }
+button.small { background: #e5e7eb; color: #111827; padding: 6px 10px; font-size: 0.85rem; }
+button.link { background: none; color: #0f766e; }
+.form { display: flex; flex-direction: column; gap: 8px; }
+.form .row button { flex: 1; background: #e5e7eb; color: #111827; }
+.form .row button.active { background: #0f766e; color: #fff; }
+.error { color: #b91c1c; background: #fee2e2; padding: 10px; border-radius: 10px; }
+.badge { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; }
+.badge.green { background: #dcfce7; color: #166534; }
+.badge.red { background: #fee2e2; color: #b91c1c; }
+.badge.amber { background: #fef3c7; color: #92400e; }
+.red { color: #dc2626; }
+.green { color: #15803d; }
+.progress { height: 10px; background: #e5e7eb; border-radius: 6px; overflow: hidden; margin: 8px 0; }
+.progress > div { height: 100%; background: #0f766e; }
+.chart { display: flex; align-items: flex-end; gap: 10px; height: 120px; background: #fff; border-radius: 12px; padding: 14px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+.bar { width: 100%; max-width: 44px; background: #0f766e; border-radius: 6px 6px 0 0; }
+.auth { max-width: 420px; margin: 60px auto; background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.1); }
+.auth h1 { color: #0f766e; }
+.auth form { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.confirm pre { white-space: pre-wrap; background: #f3f4f6; padding: 10px; border-radius: 8px; font-size: 0.85rem; }
+nav { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #e5e7eb; display: flex; justify-content: space-around; padding: 6px 2px calc(6px + env(safe-area-inset-bottom)); z-index: 10; }
+nav button { background: none; color: #6b7280; font-size: 0.75rem; padding: 8px 4px; flex: 1; }
+nav button.active { color: #0f766e; font-weight: 700; }
+@media (min-width: 900px) {
+  .app { max-width: 960px; padding-bottom: 24px; }
+  nav { position: static; border: 1px solid #e5e7eb; border-radius: 12px; margin-top: 16px; }
+}

@@ -1,0 +1,50 @@
+# Cofre — prueba en local con Docker (3 servicios, igual que en EasyPanel)
+# Uso: copia .env.example como .env, cambia JWT_SECRET y la
+# contrasena de Postgres, y ejecuta:  docker compose up --build
+#   frontend: http://localhost:8080   backend: http://localhost:3000
+# En EasyPanel NO uses este archivo tal cual: crea 3 servicios
+# (1 Postgres + 1 app backend + 1 app frontend). Ver README.md.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cofre
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cofre-local}
+      POSTGRES_DB: cofre
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cofre -d cofre"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://cofre:${POSTGRES_PASSWORD:-cofre-local}@db:5432/cofre
+      JWT_SECRET: ${JWT_SECRET:-cambia-esto-en-produccion}
+      PORT: 3000
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: http://localhost:3000
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:
