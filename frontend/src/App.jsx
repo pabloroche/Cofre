@@ -293,6 +293,7 @@ function Assistant({ d }) {
   const [answer, setAnswer] = useState('');
   const [answerIsError, setAnswerIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
   const [listening, setListening] = useState(false);
   const recRef = useRef(null);
   const hasKey = hasGeminiKey();
@@ -329,9 +330,9 @@ function Assistant({ d }) {
   async function ask(text) {
     const q = (typeof text === 'string' ? text : phrase).trim();
     if (!q || busy) return;
-    setBusy(true); setProposal(null); setAnswer(''); setAnswerIsError(false);
+    setBusy(true); setProposal(null); setAnswer(''); setAnswerIsError(false); setStatus('');
     try {
-      const p = await parsePhrase(q, d.cats);
+      const p = await parsePhrase(q, d.cats, (s) => setStatus(s));
       if (p.accion === 'crear_movimiento') {
         const cat = d.cats.find((c) => c.name.toLowerCase() === String(p.categoria || '').toLowerCase());
         setProposal({ kind: 'movimiento', data: { type: p.tipo === 'income' ? 'income' : 'expense', amount_cents: eurToCents(p.importe), concept: p.concepto || 'Gasto', category_id: cat?.id || null, account_id: d.accounts[0]?.id || null, date: new Date().toISOString().slice(0, 10), source: 'ia' } });
@@ -364,7 +365,7 @@ function Assistant({ d }) {
       setAnswer(e.message);
       setAnswerIsError(true);
     } finally {
-      setBusy(false);
+      setBusy(false); setStatus('');
     }
   }
   async function confirm() {
@@ -393,7 +394,7 @@ function Assistant({ d }) {
         <button onClick={() => ask()} disabled={busy}>{busy ? '…' : 'Enviar'}</button>
       </div>
       {listening && <p className="listening-hint">🎙 Escuchando… habla ahora</p>}
-      {busy && <p><small>Pensando…</small></p>}
+      {busy && <p><small>{status || 'Pensando…'}</small></p>}
       {answer && <p className={`card answer${answerIsError ? ' error-text' : ''}`}>{answer}</p>}
       {proposal && <ProposalCard proposal={proposal} d={d} onConfirm={confirm} onDiscard={() => setProposal(null)} />}
       <p><small>La IA propone, tú confirmas. Nada se guarda sin que lo aceptes.</small></p>

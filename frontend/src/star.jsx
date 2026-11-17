@@ -21,7 +21,7 @@ export function TicketUpload({ d }) {
     if (!img) return;
     setBusy(true); setMsg('');
     try {
-      const t = await extractTicket(img);
+      const t = await extractTicket(img, (s) => setMsg(s));
       if (t.comercio) setMerchant(t.comercio);
       if (t.importe) setAmount(String(t.importe).replace('.', ','));
       if (t.fecha) setDate(t.fecha);
