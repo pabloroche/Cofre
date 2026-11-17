@@ -274,3 +274,62 @@ nav.tabbar button.center.active .tab-icon { box-shadow: 0 0 0 3px rgba(201, 162,
   nav.tabbar button.center .tab-icon { margin-top: 0; width: 46px; height: 46px; }
   .hero strong { font-size: 3rem; }
 }
+
+/* ---------- Animaciones de entrada (móvil) ---------- */
+/* Splash al abrir la app: logo a pantalla completa sobre el azul Cofre.
+   Sale solo en fundido (~0,8 s) o al tocar. */
+.splash {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: linear-gradient(160deg, #1e5a68 0%, var(--navy) 55%, var(--navy-deep) 100%);
+  color: #fff; cursor: pointer;
+  animation: splashOut 0.35s ease 0.8s forwards;
+}
+.splash-logo {
+  width: 110px; height: 110px; border-radius: 28px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  animation: splashLogoIn 0.55s cubic-bezier(0.22, 0.9, 0.32, 1) both;
+}
+.splash-name { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.8px; animation: splashNameIn 0.5s ease 0.15s both; }
+.splash-tag { font-size: 0.95rem; color: rgba(255, 255, 255, 0.75); animation: splashNameIn 0.5s ease 0.28s both; }
+@keyframes splashLogoIn { from { opacity: 0; transform: scale(0.7) translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes splashNameIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes splashOut { to { opacity: 0; visibility: hidden; } }
+
+/* Entrada escalonada de tarjetas (Inicio): se usa con --d para el retraso. */
+.rise { animation: riseIn 0.55s cubic-bezier(0.22, 0.9, 0.32, 1) both; animation-delay: var(--d, 0ms); }
+@keyframes riseIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* Transición suave al cambiar de pestaña. */
+.page-enter { animation: pageIn 0.28s ease both; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Barras del gráfico: crecen desde abajo con retraso escalonado. */
+.bar { transform-origin: bottom; animation: barGrow 0.6s cubic-bezier(0.22, 0.9, 0.32, 1) both; }
+@keyframes barGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+/* Brillo dorado que recorre el héroe del saldo. */
+.hero { position: relative; overflow: hidden; }
+.hero::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.10) 50%, transparent 68%);
+  transform: translateX(-130%);
+  animation: sheen 7s ease-in-out 1.2s infinite;
+}
+.hero > * { position: relative; z-index: 1; }
+@keyframes sheen { 0%, 55% { transform: translateX(-130%); } 85%, 100% { transform: translateX(130%); } }
+
+/* Feedback táctil: transición suave al pulsar botones, tarjetas y filas. */
+button, .qa, .menu-row, .tx-row, .card { transition: transform 0.12s ease, background-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease; }
+.qa:active, .menu-row:active { transform: scale(0.97); }
+.tx-row:active { background: rgba(21, 67, 79, 0.05); }
+nav.tabbar button:active { transform: scale(0.92); }
+
+/* Foco visible para navegación con teclado. */
+:focus-visible { outline: 3px solid rgba(201, 162, 39, 0.85); outline-offset: 2px; border-radius: 8px; }
+
+/* Movimiento reducido: sin animaciones, sin splash, sin transiciones. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .splash { display: none; }
+}

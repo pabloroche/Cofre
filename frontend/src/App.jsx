@@ -110,7 +110,7 @@ function Home({ d, go }) {
   const daily = summary.expense_cents / Math.max(1, day);
   return (
     <div>
-      <div className="hero">
+      <div className="hero rise" style={{ '--d': '0ms' }}>
         <span className="hero-label">Saldo total</span>
         <strong>{centsToEur(summary.balance_cents)}</strong>
         <div className="hero-chips">
@@ -120,7 +120,7 @@ function Home({ d, go }) {
         <small>Ritmo: {centsToEur(Math.round(daily))} / día · Proyección a fin de mes: {centsToEur(Math.round(daily * daysInMonth))} de gasto</small>
       </div>
 
-      <div className="quick-actions">
+      <div className="quick-actions rise" style={{ '--d': '70ms' }}>
         <button className="qa primary" onClick={() => go('movimientos', { openForm: true })}>
           <span className="qa-icon">＋</span>Añadir gasto
         </button>
@@ -132,12 +132,12 @@ function Home({ d, go }) {
         </button>
       </div>
 
-      <ForecastAndAlerts d={d} />
-      <AffordabilityBox d={d} />
-      <SubscriptionAlerts d={d} onOpen={() => go('recurrentes')} />
+      <div className="rise" style={{ '--d': '140ms' }}><ForecastAndAlerts d={d} /></div>
+      <div className="rise" style={{ '--d': '200ms' }}><AffordabilityBox d={d} /></div>
+      <div className="rise" style={{ '--d': '260ms' }}><SubscriptionAlerts d={d} onOpen={() => go('recurrentes')} /></div>
 
       {d.goals.length > 0 && (
-        <div>
+        <div className="rise" style={{ '--d': '320ms' }}>
           <h3 className="section-title">Tus metas</h3>
           {d.goals.slice(0, 2).map((g) => {
             const pct = Math.min(100, Math.round((Number(g.saved_cents) / Number(g.target_amount_cents)) * 100));
@@ -153,33 +153,39 @@ function Home({ d, go }) {
         </div>
       )}
 
-      <h3 className="section-title">Últimos 6 meses · gastos</h3>
-      <div className="chart">
-        {keys.map((k) => (
-          <div key={k} className="bar-col">
-            <div className={`bar${k === MONTH ? ' gold' : ''}`} style={{ height: `${Math.max(4, (months[k].expense / max) * 100)}px` }} title={centsToEur(months[k].expense)} />
-            <small>{k.slice(5)}</small>
-          </div>
-        ))}
+      <div className="rise" style={{ '--d': '380ms' }}>
+        <h3 className="section-title">Últimos 6 meses · gastos</h3>
+        <div className="chart">
+          {keys.map((k, i) => (
+            <div key={k} className="bar-col">
+              <div className={`bar${k === MONTH ? ' gold' : ''}`} style={{ height: `${Math.max(4, (months[k].expense / max) * 100)}px`, animationDelay: `${i * 70}ms` }} title={centsToEur(months[k].expense)} />
+              <small>{k.slice(5)}</small>
+            </div>
+          ))}
+        </div>
       </div>
-      <h3 className="section-title">Por categoría este mes</h3>
-      <div className="card">
-        {(summary.by_category || []).map((c) => (
-          <div key={c.name} className="row between" style={{ padding: '6px 0' }}><span>{c.icon} {c.name}</span><strong>{centsToEur(c.total)}</strong></div>
-        ))}
-        {(!summary.by_category || summary.by_category.length === 0) && <p>Aún no hay gastos este mes. Apunta el primero con el botón de arriba o con el asistente.</p>}
+      <div className="rise" style={{ '--d': '440ms' }}>
+        <h3 className="section-title">Por categoría este mes</h3>
+        <div className="card">
+          {(summary.by_category || []).map((c) => (
+            <div key={c.name} className="row between" style={{ padding: '6px 0' }}><span>{c.icon} {c.name}</span><strong>{centsToEur(c.total)}</strong></div>
+          ))}
+          {(!summary.by_category || summary.by_category.length === 0) && <p>Aún no hay gastos este mes. Apunta el primero con el botón de arriba o con el asistente.</p>}
+        </div>
       </div>
-      <h3 className="section-title">Presupuestos</h3>
-      {d.budgets.map((b) => {
-        const pct = Math.round((Number(b.spent_cents) / Number(b.monthly_limit_cents)) * 100);
-        return (
-          <div key={b.id} className="card">
-            <div className="row between"><span>{b.category_name || 'Global'}</span><span>{centsToEur(b.spent_cents)} / {centsToEur(b.monthly_limit_cents)} ({pct}%)</span></div>
-            <div className="progress"><div style={{ width: `${Math.min(100, pct)}%`, background: pct >= 100 ? '#ff3b30' : pct >= 80 ? '#ff9500' : '#34c759' }} /></div>
-          </div>
-        );
-      })}
-      {d.budgets.length === 0 && <p><small>Sin presupuestos. Crea uno en Movimientos.</small></p>}
+      <div className="rise" style={{ '--d': '500ms' }}>
+        <h3 className="section-title">Presupuestos</h3>
+        {d.budgets.map((b) => {
+          const pct = Math.round((Number(b.spent_cents) / Number(b.monthly_limit_cents)) * 100);
+          return (
+            <div key={b.id} className="card">
+              <div className="row between"><span>{b.category_name || 'Global'}</span><span>{centsToEur(b.spent_cents)} / {centsToEur(b.monthly_limit_cents)} ({pct}%)</span></div>
+              <div className="progress"><div style={{ width: `${Math.min(100, pct)}%`, background: pct >= 100 ? '#ff3b30' : pct >= 80 ? '#ff9500' : '#34c759' }} /></div>
+            </div>
+          );
+        })}
+        {d.budgets.length === 0 && <p><small>Sin presupuestos. Crea uno en Movimientos.</small></p>}
+      </div>
     </div>
   );
 }
@@ -559,6 +565,18 @@ function More({ go }) {
   );
 }
 
+// Splash de entrada: logo a pantalla completa al abrir la app.
+// Se cierra solo (~1,1 s) o al tocar. No se muestra con movimiento reducido.
+function Splash({ onDone }) {
+  return (
+    <div className="splash" onClick={onDone} aria-hidden="true">
+      <img className="splash-logo" src="/cofre-logo.png" alt="" />
+      <span className="splash-name">Cofre</span>
+      <span className="splash-tag">Tu dinero, tus metas</span>
+    </div>
+  );
+}
+
 const TITLES = {
   inicio: 'Inicio', movimientos: 'Movimientos', asistente: 'Asistente', metas: 'Metas',
   recurrentes: 'Recurrentes', retos: 'Retos', ajustes: 'Ajustes', mas: 'Más',
@@ -580,7 +598,13 @@ export default function App() {
   const [tab, setTab] = useState('inicio');
   const [txOpen, setTxOpen] = useState(false);
   const [scrollToId, setScrollToId] = useState('');
+  const [splash, setSplash] = useState(() => typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const d = useData(user);
+  useEffect(() => {
+    if (!splash) return;
+    const t = setTimeout(() => setSplash(false), 1150);
+    return () => clearTimeout(t);
+  }, [splash]);
   useEffect(() => {
     if (localStorage.getItem('cofre_token')) get('/api/auth/me').then(setUser).catch(() => localStorage.removeItem('cofre_token'));
   }, []);
@@ -589,13 +613,14 @@ export default function App() {
     if (opts.scrollTo) setScrollToId(opts.scrollTo);
     setTab(next);
   }
-  if (!user) return <div className="app"><Auth onLogin={setUser} /></div>;
+  if (!user) return <div className="app">{splash && <Splash onDone={() => setSplash(false)} />}<Auth onLogin={setUser} /></div>;
   const activeNav = ['recurrentes', 'retos', 'ajustes'].includes(tab) ? 'mas' : tab;
   return (
     <div className="app">
+      {splash && <Splash onDone={() => setSplash(false)} />}
       <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1><span>{user.email}</span></header>
       {d.error && <p className="error">{d.error}</p>}
-      <main>
+      <main key={tab} className="page-enter">
         <h2 className="page-title">{TITLES[tab]}</h2>
         {SUBTITLES[tab] && <p className="page-subtitle">{SUBTITLES[tab]}</p>}
         {tab === 'inicio' && <Home d={d} go={go} />}
