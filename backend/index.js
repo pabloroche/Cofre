@@ -19,8 +19,16 @@ if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 // Al arrancar, crea las tablas si no existen (init.sql es idempotente).
+// OJO: en Docker index.js vive en /app y db en /app/db; en el repo index.js
+// vive en backend/ y db en <repo>/db. Se busca en los dos sitios.
 async function initDb(retries = 10) {
-  const sql = fs.readFileSync(path.join(__dirname, '..', 'db', 'init.sql'), 'utf8');
+  const candidates = [
+    path.join(__dirname, 'db', 'init.sql'),
+    path.join(__dirname, '..', 'db', 'init.sql'),
+  ];
+  const sqlPath = candidates.find((p) => fs.existsSync(p));
+  if (!sqlPath) throw new Error(`No se encontró db/init.sql (buscado en: ${candidates.join(', ')})`);
+  const sql = fs.readFileSync(sqlPath, 'utf8');
   for (let i = 1; i <= retries; i++) {
     try {
       await pool.query(sql);

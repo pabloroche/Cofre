@@ -1,5 +1,7 @@
 # Cofre — backend (API Node + Express)
-# Contexto de build: la raiz del repo (EasyPanel: Dockerfile path = backend/Dockerfile).
+# Contexto de build: la raiz del repo.
+# En EasyPanel, en el servicio backend, pon Dockerfile Path = backend/Dockerfile.
+# Si lo dejas en el valor por defecto (Dockerfile) te construirá el frontend.
 # La API aplica sola db/init.sql al arrancar (idempotente).
 FROM node:20-alpine AS app
 WORKDIR /app

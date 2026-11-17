@@ -36,6 +36,7 @@ lenguaje natural.
 
 ```
 Cofre/
+├── Dockerfile                # Frontend (copia de frontend/Dockerfile: EasyPanel busca aquí por defecto)
 ├── frontend/                 # React + Vite (la web que ves en el movil)
 │   ├── public/cofre-logo.png # Logo de Cofre
 │   ├── src/                  # Pantallas: Inicio, Movimientos, Asistente, Metas...
@@ -128,6 +129,9 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
 2. Conecta el repositorio privado **`pabloroche/Cofre`**, rama **`main`**.
 3. Tipo de despliegue: **Dockerfile**. Ruta del Dockerfile:
    **`backend/Dockerfile`**.
+   Ojo: este paso es obligatorio. Si dejas el valor por defecto
+   (`Dockerfile`), EasyPanel te construirá el frontend en vez del backend
+   y fallará. Tiene que ser `backend/Dockerfile`.
 4. Puerto: **3000**.
 5. Pon estas variables de entorno (solo estas 4, nada de IA):
    - `DATABASE_URL` = la URL del paso 1
@@ -144,8 +148,10 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
 
 1. En EasyPanel, crea otro servicio nuevo de tipo **App** (o "desde GitHub").
 2. Conecta el mismo repositorio **`pabloroche/Cofre`**, rama **`main`**.
-3. Tipo de despliegue: **Dockerfile**. Ruta del Dockerfile:
-   **`frontend/Dockerfile`**.
+3. Tipo de despliegue: **Dockerfile**. Ruta del Dockerfile: deja el valor
+   por defecto **`Dockerfile`** (en la raíz del repo hay una copia del
+   frontend, puesta ahí justo para esto). Poner `frontend/Dockerfile`
+   vale igual.
 4. Puerto: **80** (nginx sirve la web compilada).
 5. Pon esta variable **de build** (en EasyPanel, en el apartado de build args
    o variables de construcción del servicio):
@@ -169,6 +175,10 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
 
 ### Si algo falla
 
+- `failed to read dockerfile: open Dockerfile: no such file or directory`:
+  la ruta del Dockerfile del servicio está mal. Frontend: deja el valor
+  por defecto `Dockerfile` (hay una copia en la raíz) o pon
+  `frontend/Dockerfile`. Backend: tiene que ser `backend/Dockerfile`.
 - No responde `/api/health`: el backend no está en verde. Mira sus logs
   en EasyPanel. (Ojo: `/api/health` siempre devuelve `{"ok":true}` cuando
   responde; no prueba la base de datos. La prueba de la base es la línea
