@@ -45,7 +45,8 @@ Cofre/
 │   └── .env.example          # Solo VITE_API_URL
 ├── backend/                  # Node + Express (la API)
 │   ├── index.js              # Auth, movimientos, metas, recurrentes, resumen
-│   ├── Dockerfile            # Imagen Node de la API
+│   ├── Dockerfile            # Imagen Node de la API (contexto: esta carpeta)
+│   ├── db/init.sql           # Copia de db/init.sql (Docker no puede copiar fuera del contexto)
 │   └── .env.example          # DATABASE_URL, JWT_SECRET, PORT, NODE_ENV
 ├── db/
 │   └── init.sql              # Esquema inicial de Postgres (16 tablas)
@@ -131,7 +132,10 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
    **`backend/Dockerfile`**.
    Ojo: este paso es obligatorio. Si dejas el valor por defecto
    (`Dockerfile`), EasyPanel te construirá el frontend en vez del backend
-   y fallará. Tiene que ser `backend/Dockerfile`.
+   y fallará. Tiene que ser `backend/Dockerfile`. EasyPanel usa como
+   contexto de build la carpeta donde está el Dockerfile, no la raíz del
+   repo: por eso `backend/Dockerfile` lleva las rutas sin el prefijo
+   `backend/` y la SQL va también en `backend/db/init.sql`.
 4. Puerto: **3000**.
 5. Pon estas variables de entorno (solo estas 4, nada de IA):
    - `DATABASE_URL` = la URL del paso 1
@@ -179,6 +183,12 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
   la ruta del Dockerfile del servicio está mal. Frontend: deja el valor
   por defecto `Dockerfile` (hay una copia en la raíz) o pon
   `frontend/Dockerfile`. Backend: tiene que ser `backend/Dockerfile`.
+- `COPY backend/package.json: not found` o `COPY db: not found` al
+  construir el backend: el `backend/Dockerfile` estaba escrito para
+  contexto en la raíz y EasyPanel usa como contexto la carpeta del
+  Dockerfile. Está corregido: `backend/Dockerfile` ya no lleva el
+  prefijo `backend/` y la SQL va en `backend/db/init.sql`. Solo
+  redespliega el servicio.
 - No responde `/api/health`: el backend no está en verde. Mira sus logs
   en EasyPanel. (Ojo: `/api/health` siempre devuelve `{"ok":true}` cuando
   responde; no prueba la base de datos. La prueba de la base es la línea
