@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, get, post, put, del, eurToCents, centsToEur } from './api.js';
 import { getGeminiKey, saveGeminiKey, clearGeminiKey, hasGeminiKey, testGeminiConnection, parsePhrase } from './gemini.js';
+import { isDemo, enterDemo, exitDemo, DEMO_USER } from './demo.js';
+import { parseLocalPhrase, availableToSpend } from './local.js';
 import { TicketUpload, Subscriptions, SubscriptionAlerts, RoundupSettings, Challenges, AffordabilityBox, ForecastAndAlerts, CsvImport, SharedGoal } from './star.jsx';
 
 const MONTH = new Date().toISOString().slice(0, 7);
@@ -33,10 +35,10 @@ function useData(user) {
   return { summary, txs, cats, accounts, goals, recurring, budgets, month, setMonth, load, error, setError };
 }
 
-function Auth({ onLogin }) {
+function Auth({ onLogin, onDemo, initialMode = 'login' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState(initialMode);
   const [error, setError] = useState('');
   async function submit(e) {
     e.preventDefault();
@@ -64,6 +66,8 @@ function Auth({ onLogin }) {
         <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
           {mode === 'login' ? '¿No tienes cuenta? Crear una' : '¿Ya tienes cuenta? Entrar'}
         </button>
+        <button className="demo-cta" onClick={onDemo}>👀 Probar sin cuenta — ver la demo</button>
+        <p><small>Explora la app con datos de ejemplo. Nada se guarda hasta que crees tu cuenta.</small></p>
         <p><small>Tu clave de Gemini, si la usas, vive solo en tu dispositivo.</small></p>
       </div>
     </div>
@@ -303,6 +307,10 @@ function Assistant({ d }) {
   const [listening, setListening] = useState(false);
   const recRef = useRef(null);
   const hasKey = hasGeminiKey();
+  // Sin clave (o en demo) el asistente sigue funcionando en modo local:
+  // entiende frases en español con reglas y responde con los datos
+  // que la app ya tiene. Con clave, va por Gemini como siempre.
+  const localMode = d.demo || !hasKey;
 
   function listen() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -338,7 +346,8 @@ function Assistant({ d }) {
     if (!q || busy) return;
     setBusy(true); setProposal(null); setAnswer(''); setAnswerIsError(false); setStatus('');
     try {
-      const p = await parsePhrase(q, d.cats, (s) => setStatus(s));
+      if (localMode && !d.summary) { setAnswer('Aún estoy cargando tus datos. Espera un segundo y prueba otra vez.'); return; }
+      const p = localMode ? parseLocalPhrase(q, d) : await parsePhrase(q, d.cats, (s) => setStatus(s));
       if (p.accion === 'crear_movimiento') {
         const cat = d.cats.find((c) => c.name.toLowerCase() === String(p.categoria || '').toLowerCase());
         setProposal({ kind: 'movimiento', data: { type: p.tipo === 'income' ? 'income' : 'expense', amount_cents: eurToCents(p.importe), concept: p.concepto || 'Gasto', category_id: cat?.id || null, account_id: d.accounts[0]?.id || null, date: new Date().toISOString().slice(0, 10), source: 'ia' } });
@@ -359,6 +368,18 @@ function Assistant({ d }) {
         const g = d.goals.find((x) => x.name.toLowerCase().includes(String(p.meta || '').toLowerCase()));
         if (g) setProposal({ kind: 'aportacion', goalId: g.id, data: { amount_cents: eurToCents(p.importe) } });
         else setAnswer('No encuentro esa meta. Créala primero en Metas.');
+      } else if (p.accion === 'consultar_ingresos') {
+        const n = (d.txs || []).filter((t) => t.type === 'income').length;
+        setAnswer(`Este mes has ingresado ${centsToEur(d.summary.income_cents)} en ${n} ingreso${n === 1 ? '' : 's'}.`);
+      } else if (p.accion === 'consultar_saldo') {
+        const a = availableToSpend(d);
+        setAnswer(`Tu saldo es ${centsToEur(a.balance)}. Disponible para gastar, tras fijos y metas: ${centsToEur(a.available)}.`);
+      } else if (p.accion === 'consultar_suscripciones') {
+        const subs = (d.recurring || []).filter((r) => r.type === 'expense' && r.frequency === 'monthly' && r.active !== false);
+        const total = subs.reduce((sum, r) => sum + Number(r.amount_cents || 0), 0);
+        setAnswer(subs.length
+          ? `Tienes ${subs.length} suscripciones mensuales que suman ${centsToEur(total)} al mes: ${subs.map((r) => `${r.concept} (${centsToEur(r.amount_cents)})`).join(', ')}.`
+          : 'No tienes suscripciones mensuales registradas.');
       } else if (p.accion === 'preguntar_permitir') {
         const r = await get(`/api/affordability?amount_cents=${eurToCents(p.importe)}&concept=${encodeURIComponent(p.concepto || 'eso')}`);
         setAnswer(`${r.verdict === 'si' ? 'Sí' : r.verdict === 'con_cuidado' ? 'Sí, pero justo' : 'Mejor no'}: ${r.verdict_text} Saldo: ${centsToEur(r.balance_cents)} · Fijos del mes: ${centsToEur(r.fixed_cents)} · Disponible: ${centsToEur(r.available_cents)}.`);
@@ -383,15 +404,6 @@ function Assistant({ d }) {
       setProposal(null); setPhrase(''); setAnswer('Guardado. ✔'); setAnswerIsError(false); d.load();
     } catch (e) { setAnswer(e.message); setAnswerIsError(true); }
   }
-  if (!hasKey) {
-    return (
-      <div className="card">
-        <h3>Asistente desactivado</h3>
-        <p>Para hablar con el asistente necesitas tu clave gratuita de Gemini. La app funciona igual sin ella, apuntando a mano.</p>
-        <p>Ve a <strong>Más → Ajustes → IA</strong>, pega tu clave y pulsa <strong>Probar conexión</strong>.</p>
-      </div>
-    );
-  }
   return (
     <div>
       <div className="assistant-input">
@@ -399,11 +411,21 @@ function Assistant({ d }) {
         <button className={`mic-btn${listening ? ' listening' : ''}`} onClick={listen} aria-label="Hablar" disabled={busy}>🎤</button>
         <button onClick={() => ask()} disabled={busy}>{busy ? '…' : 'Enviar'}</button>
       </div>
+      {localMode && (
+        <p><small>{d.demo ? '👀 Modo demo: el asistente responde con los datos de ejemplo.' : 'Modo local: sin IA, responde con tus datos.'}{!hasKey && ' Pega tu clave en Más → Ajustes → IA para activar la IA.'}</small></p>
+      )}
+      {localMode && (
+        <div className="chips-row">
+          {['¿Cuánto he gastado este mes?', '¿Cómo va mi meta?', '¿Me puedo permitir unos auriculares de 120 €?'].map((sug) => (
+            <button key={sug} type="button" className="chip-btn" onClick={() => { setPhrase(sug); ask(sug); }}>{sug}</button>
+          ))}
+        </div>
+      )}
       {listening && <p className="listening-hint">🎙 Escuchando… habla ahora</p>}
       {busy && <p><small>{status || 'Pensando…'}</small></p>}
       {answer && <p className={`card answer${answerIsError ? ' error-text' : ''}`}>{answer}</p>}
       {proposal && <ProposalCard proposal={proposal} d={d} onConfirm={confirm} onDiscard={() => setProposal(null)} />}
-      <p><small>La IA propone, tú confirmas. Nada se guarda sin que lo aceptes.</small></p>
+      <p><small>{localMode ? 'Tú confirmas antes de guardar. Nada se guarda sin que lo aceptes.' : 'La IA propone, tú confirmas. Nada se guarda sin que lo aceptes.'}</small></p>
       <AffordabilityBox d={d} />
     </div>
   );
@@ -485,7 +507,7 @@ function Recurring({ d }) {
   );
 }
 
-function Settings({ d, user, onLogout }) {
+function Settings({ d, user, onLogout, onCreateAccount }) {
   const [key, setKey] = useState(getGeminiKey());
   const [showKey, setShowKey] = useState(false);
   const [msg, setMsg] = useState('');
@@ -510,8 +532,20 @@ function Settings({ d, user, onLogout }) {
     <div>
       <div className="card">
         <h3>Tu cuenta</h3>
-        <p>{user.email} · Moneda: {user.currency}</p>
-        <button onClick={onLogout}>Cerrar sesión</button>
+        {user.demo ? (
+          <>
+            <p>👀 Estás en modo demo, con datos de ejemplo. Nada se guarda.</p>
+            <div className="row">
+              <button onClick={onCreateAccount}>Crear mi cuenta</button>
+              <button className="secondary" onClick={onLogout}>Salir de la demo</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>{user.email} · Moneda: {user.currency}</p>
+            <button onClick={onLogout}>Cerrar sesión</button>
+          </>
+        )}
       </div>
       <div className="card">
         <h3>🤖 IA — Asistente Gemini</h3>
@@ -583,7 +617,6 @@ const TITLES = {
 };
 const SUBTITLES = {
   inicio: 'Tu dinero, de un vistazo.',
-  asistente: 'Habla o escribe: la IA propone y tú confirmas.',
 };
 const NAV = [
   ['inicio', 'Inicio', '🏠', false],
@@ -598,6 +631,8 @@ export default function App() {
   const [tab, setTab] = useState('inicio');
   const [txOpen, setTxOpen] = useState(false);
   const [scrollToId, setScrollToId] = useState('');
+  const [authMode, setAuthMode] = useState('login');
+  const [gateOpen, setGateOpen] = useState(false);
   const [splash, setSplash] = useState(() => typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const d = useData(user);
   useEffect(() => {
@@ -606,30 +641,64 @@ export default function App() {
     return () => clearTimeout(t);
   }, [splash]);
   useEffect(() => {
+    // Al abrir, entrar en demo si estaba activada; si no, recuperar la sesion.
+    if (isDemo()) { setUser(DEMO_USER); return; }
     if (localStorage.getItem('cofre_token')) get('/api/auth/me').then(setUser).catch(() => localStorage.removeItem('cofre_token'));
   }, []);
+  // En demo, cualquier intento de guardar abre el aviso de crear cuenta.
+  useEffect(() => {
+    const onGate = () => setGateOpen(true);
+    window.addEventListener('cofre:need-account', onGate);
+    return () => window.removeEventListener('cofre:need-account', onGate);
+  }, []);
+  function startDemo() { enterDemo(); setUser(DEMO_USER); setTab('inicio'); }
+  function leaveDemo(mode = 'login') { exitDemo(); setUser(null); setAuthMode(mode); setTab('inicio'); }
   function go(next, opts = {}) {
     if (opts.openForm) setTxOpen(true);
     if (opts.scrollTo) setScrollToId(opts.scrollTo);
     setTab(next);
   }
-  if (!user) return <div className="app">{splash && <Splash onDone={() => setSplash(false)} />}<Auth onLogin={setUser} /></div>;
+  if (!user) return <div className="app">{splash && <Splash onDone={() => setSplash(false)} />}<Auth onLogin={setUser} onDemo={startDemo} initialMode={authMode} /></div>;
   const activeNav = ['recurrentes', 'retos', 'ajustes'].includes(tab) ? 'mas' : tab;
+  const subtitle = tab === 'asistente'
+    ? ((user.demo || !hasGeminiKey()) ? 'Responde con tus datos, sin IA.' : 'Habla o escribe: la IA propone y tú confirmas.')
+    : SUBTITLES[tab];
   return (
     <div className="app">
       {splash && <Splash onDone={() => setSplash(false)} />}
-      <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1><span>{user.email}</span></header>
+      {gateOpen && (
+        <div className="gate-overlay" onClick={() => setGateOpen(false)}>
+          <div className="card gate-card" onClick={(e) => e.stopPropagation()}>
+            <h3>💾 Para guardar necesitas una cuenta</h3>
+            <p>Estás explorando la demo con datos de ejemplo. Crea tu cuenta gratis y tus datos serán tuyos de verdad.</p>
+            <div className="row">
+              <button onClick={() => { setGateOpen(false); leaveDemo('register'); }}>Crear cuenta gratis</button>
+              <button className="secondary" onClick={() => setGateOpen(false)}>Seguir explorando</button>
+            </div>
+          </div>
+        </div>
+      )}
+      <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>{user.demo ? <span className="demo-badge">👀 MODO DEMO</span> : <span>{user.email}</span>}</header>
+      {user.demo && (
+        <div className="demo-bar" role="status">
+          <span>👀 <strong>MODO DEMO</strong> · datos de ejemplo, nada se guarda</span>
+          <span className="demo-bar-actions">
+            <button className="gold" onClick={() => leaveDemo('register')}>Crear cuenta</button>
+            <button className="secondary" onClick={() => leaveDemo('login')}>Salir</button>
+          </span>
+        </div>
+      )}
       {d.error && <p className="error">{d.error}</p>}
       <main key={tab} className="page-enter">
         <h2 className="page-title">{TITLES[tab]}</h2>
-        {SUBTITLES[tab] && <p className="page-subtitle">{SUBTITLES[tab]}</p>}
+        {subtitle && <p className="page-subtitle">{subtitle}</p>}
         {tab === 'inicio' && <Home d={d} go={go} />}
         {tab === 'movimientos' && <Movements d={d} openForm={txOpen} onFormOpened={() => setTxOpen(false)} scrollTo={scrollToId} onScrolled={() => setScrollToId('')} />}
         {tab === 'asistente' && <Assistant d={d} />}
         {tab === 'metas' && <Goals d={d} />}
         {tab === 'recurrentes' && <Recurring d={d} />}
         {tab === 'retos' && <Challenges d={d} />}
-        {tab === 'ajustes' && <Settings d={d} user={user} onLogout={() => { localStorage.removeItem('cofre_token'); setUser(null); }} />}
+        {tab === 'ajustes' && <Settings d={d} user={user} onCreateAccount={() => leaveDemo('register')} onLogout={() => { if (user.demo) leaveDemo('login'); else { localStorage.removeItem('cofre_token'); setUser(null); } }} />}
         {tab === 'mas' && <More go={go} />}
       </main>
       <nav className="tabbar">

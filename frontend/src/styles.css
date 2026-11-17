@@ -275,6 +275,41 @@ nav.tabbar button.center.active .tab-icon { box-shadow: 0 0 0 3px rgba(201, 162,
   .hero strong { font-size: 3rem; }
 }
 
+/* ---------- Modo demo ---------- */
+/* Franja visible en demo: indica que los datos son de ejemplo y ofrece crear cuenta. */
+.demo-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: linear-gradient(150deg, #fff7e0, #fdf3d0);
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  border-radius: var(--radius);
+  padding: 10px 14px; margin: 10px 0 4px;
+  font-size: 0.9rem; color: var(--navy);
+  box-shadow: var(--shadow);
+}
+.demo-bar-actions { display: flex; gap: 8px; }
+.demo-bar-actions button { padding: 9px 14px; font-size: 0.9rem; }
+.topbar .demo-badge {
+  background: var(--gold-soft); color: #7a5c00;
+  border-radius: 999px; padding: 5px 11px;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.3px; max-width: none;
+}
+.demo-cta { width: 100%; background: var(--gold); color: var(--navy-deep); margin-top: 6px; }
+/* Aviso al intentar guardar en demo: hoja inferior en móvil, centrado en escritorio. */
+.gate-overlay {
+  position: fixed; inset: 0; z-index: 90;
+  background: rgba(13, 46, 55, 0.45);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  display: flex; align-items: flex-end; justify-content: center; padding: 16px;
+}
+.gate-card { width: 100%; max-width: 460px; margin-bottom: calc(10px + env(safe-area-inset-bottom)); }
+@media (min-width: 700px) { .gate-overlay { align-items: center; } .gate-card { margin-bottom: 0; } }
+/* Sugerencias del asistente local: chips tocables con frases de ejemplo. */
+.chips-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
+.chip-btn {
+  background: var(--navy-soft); color: var(--navy); border: none;
+  font-size: 0.85rem; font-weight: 600; padding: 9px 13px; border-radius: 999px;
+}
+
 /* ---------- Animaciones de entrada (móvil) ---------- */
 /* Splash al abrir la app: logo a pantalla completa sobre el azul Cofre.
    Sale solo en fundido (~0,8 s) o al tocar. */

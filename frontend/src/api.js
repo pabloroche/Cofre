@@ -3,10 +3,28 @@
 // backend por VITE_API_URL (ver frontend/.env.example).
 // El token de sesion va en localStorage; la clave de Gemini NUNCA
 // pasa por aqui (ver gemini.js).
+import { isDemo, demoApi } from './demo.js';
+
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const token = () => localStorage.getItem('cofre_token') || '';
 
+// Mensaje cuando se intenta guardar algo en modo demo.
+export const DEMO_GATE_MSG = 'Estás en modo demo: crea tu cuenta gratis para guardar tus datos.';
+
 export async function api(path, opts = {}) {
+  // Modo demo: las lecturas se responden con datos de ejemplo locales;
+  // cualquier escritura avisa con el evento cofre:need-account y no
+  // toca el servidor. La app abre el aviso de crear cuenta.
+  if (isDemo()) {
+    const method = (opts.method || 'GET').toUpperCase();
+    if (method === 'GET') {
+      const demo = demoApi(path);
+      if (demo !== undefined) return demo;
+    } else {
+      window.dispatchEvent(new CustomEvent('cofre:need-account'));
+      throw new Error(DEMO_GATE_MSG);
+    }
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...opts,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
