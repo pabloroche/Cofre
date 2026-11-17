@@ -74,6 +74,7 @@ cada usuario en Ajustes > IA y vive solo en su dispositivo.
 | `JWT_SECRET` | Frase larga al azar (p. ej. `openssl rand -hex 32`) | Secreto que firma las sesiones. No lo compartas. |
 | `PORT` | `3000` | Puerto en el que escucha la API. |
 | `NODE_ENV` | `production` | Entorno. |
+| `FRONTEND_URL` | `https://cofre.tudominio.com` | URL pública del frontend. Autoriza sus llamadas (CORS). Sin ella el navegador las bloquea. |
 
 ### Servicio Postgres (la base de datos)
 
@@ -137,11 +138,13 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
    repo: por eso `backend/Dockerfile` lleva las rutas sin el prefijo
    `backend/` y la SQL va también en `backend/db/init.sql`.
 4. Puerto: **3000**.
-5. Pon estas variables de entorno (solo estas 4, nada de IA):
+5. Pon estas variables de entorno (solo estas 5, nada de IA):
    - `DATABASE_URL` = la URL del paso 1
    - `JWT_SECRET` = una frase larga al azar
    - `PORT` = `3000`
    - `NODE_ENV` = `production`
+   - `FRONTEND_URL` = la URL pública del frontend (la del paso 4, con
+     `https://` delante). Autoriza sus llamadas (CORS).
 6. Activa el dominio y HTTPS que te dé EasyPanel. Apunta esa URL: es la que
    necesita el frontend. Por ejemplo: `https://cofre-api.tudominio.com`
 7. Despliega y espera a que esté en verde. Comprueba que responde abriendo
@@ -193,6 +196,11 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
   en EasyPanel. (Ojo: `/api/health` siempre devuelve `{"ok":true}` cuando
   responde; no prueba la base de datos. La prueba de la base es la línea
   "Base de datos lista (init.sql aplicado)." en los logs.)
+- Error CORS en el navegador (`blocked by CORS policy`, sin
+  `Access-Control-Allow-Origin`): pon `FRONTEND_URL` en el backend con
+  la URL pública del frontend y redespliega el backend. Si sigue igual,
+  el backend no está respondiendo: abre `/api/health` en el navegador
+  (tiene que decir `{"ok":true}`) y mira los logs del backend.
 - `BD no lista` en los logs del backend: revisa `DATABASE_URL` (usuario,
   contraseña, host y nombre `cofre`).
 - `FALTA JWT_SECRET`: pon `JWT_SECRET` en el servicio backend.

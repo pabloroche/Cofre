@@ -42,8 +42,24 @@ async function initDb(retries = 10) {
   console.error('No se pudo conectar a PostgreSQL. Revisa DATABASE_URL en EasyPanel.');
 }
 
+// CORS: qué orígenes (frontends) pueden llamar a esta API.
+// Se autoriza con FRONTEND_URL en variables de entorno del backend:
+// la URL pública del frontend, o varias separadas por comas.
+// Sin esa variable se permite cualquier origen (como hasta ahora,
+// útil en local). En EasyPanel hay que ponerla: si el navegador
+// no ve Access-Control-Allow-Origin en la respuesta, bloquea la
+// llamada aunque el backend esté en verde.
+const FRONTEND_URLS = (process.env.FRONTEND_URL || '')
+  .split(',')
+  .map((u) => u.trim())
+  .filter(Boolean);
+const corsOptions = FRONTEND_URLS.length
+  ? { origin: FRONTEND_URLS, credentials: true }
+  : {};
+console.log('CORS: orígenes permitidos:', FRONTEND_URLS.length ? FRONTEND_URLS.join(', ') : '(todos)');
+
 const app = express();
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json({ limit: '1mb' }));
 
 // ---------- utilidades ----------
