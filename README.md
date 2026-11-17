@@ -1,4 +1,4 @@
-![Cofre](frontend/public/cofre-logo.svg)
+<img src="frontend/public/cofre-logo.png" width="160" alt="Cofre">
 
 # Cofre
 
@@ -37,7 +37,7 @@ lenguaje natural.
 ```
 Cofre/
 ├── frontend/                 # React + Vite (la web que ves en el movil)
-│   ├── public/cofre-logo.svg # Logo de Cofre
+│   ├── public/cofre-logo.png # Logo de Cofre
 │   ├── src/                  # Pantallas: Inicio, Movimientos, Asistente, Metas...
 │   ├── Dockerfile            # Imagen nginx con el frontend compilado
 │   ├── nginx.conf
@@ -47,7 +47,7 @@ Cofre/
 │   ├── Dockerfile            # Imagen Node de la API
 │   └── .env.example          # DATABASE_URL, JWT_SECRET, PORT, NODE_ENV
 ├── db/
-│   └── init.sql              # Esquema inicial de Postgres (9 tablas)
+│   └── init.sql              # Esquema inicial de Postgres (16 tablas)
 ├── docker-compose.yml        # Los 3 servicios en local (pruebas)
 ├── .env.example              # Todas las variables, separadas por servicio
 └── ROADMAP.md                # Fases y Funciones estrella
@@ -111,9 +111,11 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
    del paso 1).
 3. Copia el contenido completo del archivo **`db/init.sql`** de este repo y
    pégalo en la consola. Ejecútalo.
-4. Tienen que existir estas 9 tablas: `users`, `accounts`, `categories`,
-   `transactions`, `budgets`, `goals`, `goal_contributions`,
-   `recurring_rules`, `ai_sessions`.
+4. Tienen que existir estas 16 tablas: `users`, `accounts`, `categories`,
+   `recurring_rules`, `transactions`, `budgets`, `goals`,
+   `goal_contributions`, `ai_sessions`, `tickets`, `roundup_rules`,
+   `goal_members`, `challenges`, `streaks`, `notifications`,
+   `import_batches`.
 5. Las categorías del sistema (Alimentación, Transporte, Vivienda…) se crean
    solas con ese SQL. El SQL es idempotente: se puede ejecutar varias veces
    sin romper nada.
@@ -167,8 +169,10 @@ frontend. Haz los pasos **en orden, uno cada vez**. No hace falta tocar código.
 
 ### Si algo falla
 
-- `{"ok":false}` o no responde `/api/health`: el backend no está en verde.
-  Mira sus logs en EasyPanel.
+- No responde `/api/health`: el backend no está en verde. Mira sus logs
+  en EasyPanel. (Ojo: `/api/health` siempre devuelve `{"ok":true}` cuando
+  responde; no prueba la base de datos. La prueba de la base es la línea
+  "Base de datos lista (init.sql aplicado)." en los logs.)
 - `BD no lista` en los logs del backend: revisa `DATABASE_URL` (usuario,
   contraseña, host y nombre `cofre`).
 - `FALTA JWT_SECRET`: pon `JWT_SECRET` en el servicio backend.

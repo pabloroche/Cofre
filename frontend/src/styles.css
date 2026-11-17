@@ -2,8 +2,10 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f3f4f6; color: #111827; }
 .app { max-width: 720px; margin: 0 auto; padding: 0 12px 90px; }
-header { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 4px 4px; }
-header h1 { margin: 0; color: #0f766e; font-size: 1.6rem; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 16px 4px 4px; }
+header h1 { margin: 0; color: #0f766e; font-size: 1.6rem; display: flex; align-items: center; gap: 10px; }
+.logo { width: 40px; height: 40px; border-radius: 10px; }
+.auth h1 { display: flex; align-items: center; gap: 10px; }
 header span { font-size: 0.8rem; color: #6b7280; }
 main h3 { margin: 20px 4px 8px; }
 .card { background: #fff; border-radius: 12px; padding: 14px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }

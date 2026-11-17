@@ -47,7 +47,7 @@ function Auth({ onLogin }) {
   }
   return (
     <div className="auth">
-      <h1>💰 Cofre</h1>
+      <h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>
       <p>Controla tu dinero, tus metas y tus gastos. Tu clave de Gemini, si la usas, vive solo en tu dispositivo.</p>
       <form onSubmit={submit}>
         <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -427,7 +427,7 @@ export default function App() {
   ];
   return (
     <div className="app">
-      <header><h1>💰 Cofre</h1><span>{user.email}</span></header>
+      <header><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1><span>{user.email}</span></header>
       {d.error && <p className="error">{d.error}</p>}
       <main>
         {tab === 'inicio' && <Home d={d} />}
