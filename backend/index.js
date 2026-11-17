@@ -51,7 +51,9 @@ async function initDb(retries = 10) {
 // llamada aunque el backend esté en verde.
 const FRONTEND_URLS = (process.env.FRONTEND_URL || '')
   .split(',')
-  .map((u) => u.trim())
+  // El Origin del navegador nunca lleva barra final; si la URL
+  // configurada la lleva, no coincidiría nunca. Se quita aquí.
+  .map((u) => u.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 const corsOptions = FRONTEND_URLS.length
   ? { origin: FRONTEND_URLS, credentials: true }
