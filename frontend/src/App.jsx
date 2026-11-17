@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, get, post, put, del, eurToCents, centsToEur } from './api.js';
 import { getGeminiKey, saveGeminiKey, clearGeminiKey, hasGeminiKey, testGeminiConnection, parsePhrase } from './gemini.js';
-import { TicketUpload, Subscriptions, RoundupSettings, Challenges, AffordabilityBox, ForecastAndAlerts, CsvImport, SharedGoal } from './star.jsx';
+import { TicketUpload, Subscriptions, SubscriptionAlerts, RoundupSettings, Challenges, AffordabilityBox, ForecastAndAlerts, CsvImport, SharedGoal } from './star.jsx';
 
 const MONTH = new Date().toISOString().slice(0, 7);
 const eur = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const FREQ_LABEL = { monthly: 'Mensual', weekly: 'Semanal', daily: 'Diaria', yearly: 'Anual' };
+const fmtAmount = (cents) => (Number.isFinite(Number(cents)) ? centsToEur(cents) : '—');
 
 function useData(user) {
   const [summary, setSummary] = useState(null);
@@ -47,17 +49,23 @@ function Auth({ onLogin }) {
   }
   return (
     <div className="auth">
-      <h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>
-      <p>Controla tu dinero, tus metas y tus gastos. Tu clave de Gemini, si la usas, vive solo en tu dispositivo.</p>
-      <form onSubmit={submit}>
-        <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <input type="password" placeholder="Contraseña (min. 6 caracteres)" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        {error && <p className="error">{error}</p>}
-        <button type="submit">{mode === 'login' ? 'Entrar' : 'Crear mi cuenta'}</button>
-      </form>
-      <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-        {mode === 'login' ? '¿No tienes cuenta? Crear una' : '¿Ya tienes cuenta? Entrar'}
-      </button>
+      <div className="auth-hero">
+        <img className="logo" src="/cofre-logo.png" alt="Cofre" />
+        <h1>Cofre</h1>
+        <p>Tu dinero, tus metas y tus gastos. Sin complicaciones.</p>
+      </div>
+      <div className="card">
+        <form onSubmit={submit}>
+          <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input type="password" placeholder="Contraseña (min. 6 caracteres)" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          {error && <p className="error">{error}</p>}
+          <button type="submit">{mode === 'login' ? 'Entrar' : 'Crear mi cuenta'}</button>
+        </form>
+        <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
+          {mode === 'login' ? '¿No tienes cuenta? Crear una' : '¿Ya tienes cuenta? Entrar'}
+        </button>
+        <p><small>Tu clave de Gemini, si la usas, vive solo en tu dispositivo.</small></p>
+      </div>
     </div>
   );
 }
@@ -71,17 +79,17 @@ function TxForm({ cats, accounts, onSave, initial }) {
   const [date, setDate] = useState(initial?.date || new Date().toISOString().slice(0, 10));
   return (
     <form className="card form" onSubmit={(e) => { e.preventDefault(); onSave({ type, amount_cents: eurToCents(amount), concept, category_id: categoryId || null, account_id: accountId || null, date }); }}>
-      <div className="row">
+      <div className="segmented">
         <button type="button" className={type === 'expense' ? 'active' : ''} onClick={() => setType('expense')}>Gasto</button>
         <button type="button" className={type === 'income' ? 'active' : ''} onClick={() => setType('income')}>Ingreso</button>
       </div>
       <input inputMode="decimal" placeholder="Importe en € (ej. 12,50)" value={amount} onChange={(e) => setAmount(e.target.value)} required />
       <input placeholder="Concepto (ej. Supermercado)" value={concept} onChange={(e) => setConcept(e.target.value)} required />
-      <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+      <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Categoría">
         <option value="">Sin categoría</option>
         {cats.filter((c) => c.kind === type).map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
       </select>
-      <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+      <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Cuenta">
         {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
       <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -90,7 +98,7 @@ function TxForm({ cats, accounts, onSave, initial }) {
   );
 }
 
-function Home({ d }) {
+function Home({ d, go }) {
   const { summary } = d;
   if (!summary) return <p>Cargando…</p>;
   const months = {};
@@ -102,49 +110,95 @@ function Home({ d }) {
   const daily = summary.expense_cents / Math.max(1, day);
   return (
     <div>
-      <ForecastAndAlerts d={d} />
-      <div className="card balance">
-        <span>Saldo total</span>
+      <div className="hero">
+        <span className="hero-label">Saldo total</span>
         <strong>{centsToEur(summary.balance_cents)}</strong>
-        <div className="row"><span>🟢 Ingresos: {centsToEur(summary.income_cents)}</span><span>🔴 Gastos: {centsToEur(summary.expense_cents)}</span></div>
+        <div className="hero-chips">
+          <span className="chip">↑ Ingresos: {centsToEur(summary.income_cents)}</span>
+          <span className="chip">↓ Gastos: {centsToEur(summary.expense_cents)}</span>
+        </div>
         <small>Ritmo: {centsToEur(Math.round(daily))} / día · Proyección a fin de mes: {centsToEur(Math.round(daily * daysInMonth))} de gasto</small>
       </div>
-      <h3>Últimos 6 meses (gastos)</h3>
+
+      <div className="quick-actions">
+        <button className="qa primary" onClick={() => go('movimientos', { openForm: true })}>
+          <span className="qa-icon">＋</span>Añadir gasto
+        </button>
+        <button className="qa" onClick={() => go('movimientos', { scrollTo: 'ticket' })}>
+          <span className="qa-icon">📸</span>Foto del ticket
+        </button>
+        <button className="qa" onClick={() => go('asistente')}>
+          <span className="qa-icon">🤖</span>Asistente
+        </button>
+      </div>
+
+      <ForecastAndAlerts d={d} />
+      <AffordabilityBox d={d} />
+      <SubscriptionAlerts d={d} onOpen={() => go('recurrentes')} />
+
+      {d.goals.length > 0 && (
+        <div>
+          <h3 className="section-title">Tus metas</h3>
+          {d.goals.slice(0, 2).map((g) => {
+            const pct = Math.min(100, Math.round((Number(g.saved_cents) / Number(g.target_amount_cents)) * 100));
+            return (
+              <div key={g.id} className="card" onClick={() => go('metas')} style={{ cursor: 'pointer' }}>
+                <div className="row between"><strong>🎯 {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)}</span></div>
+                <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
+                <small>{pct}% conseguido</small>
+              </div>
+            );
+          })}
+          {d.goals.length > 2 && <button className="link" onClick={() => go('metas')}>Ver las {d.goals.length} metas →</button>}
+        </div>
+      )}
+
+      <h3 className="section-title">Últimos 6 meses · gastos</h3>
       <div className="chart">
         {keys.map((k) => (
           <div key={k} className="bar-col">
-            <div className="bar" style={{ height: `${Math.max(4, (months[k].expense / max) * 100)}px` }} title={centsToEur(months[k].expense)} />
+            <div className={`bar${k === MONTH ? ' gold' : ''}`} style={{ height: `${Math.max(4, (months[k].expense / max) * 100)}px` }} title={centsToEur(months[k].expense)} />
             <small>{k.slice(5)}</small>
           </div>
         ))}
       </div>
-      <h3>Por categoría este mes</h3>
-      {(summary.by_category || []).map((c) => (
-        <div key={c.name} className="row between"><span>{c.icon} {c.name}</span><strong>{centsToEur(c.total)}</strong></div>
-      ))}
-      {(!summary.by_category || summary.by_category.length === 0) && <p>Aún no hay gastos este mes. Apunta el primero abajo o con el asistente.</p>}
-      <h3>Presupuestos</h3>
+      <h3 className="section-title">Por categoría este mes</h3>
+      <div className="card">
+        {(summary.by_category || []).map((c) => (
+          <div key={c.name} className="row between" style={{ padding: '6px 0' }}><span>{c.icon} {c.name}</span><strong>{centsToEur(c.total)}</strong></div>
+        ))}
+        {(!summary.by_category || summary.by_category.length === 0) && <p>Aún no hay gastos este mes. Apunta el primero con el botón de arriba o con el asistente.</p>}
+      </div>
+      <h3 className="section-title">Presupuestos</h3>
       {d.budgets.map((b) => {
         const pct = Math.round((Number(b.spent_cents) / Number(b.monthly_limit_cents)) * 100);
         return (
           <div key={b.id} className="card">
             <div className="row between"><span>{b.category_name || 'Global'}</span><span>{centsToEur(b.spent_cents)} / {centsToEur(b.monthly_limit_cents)} ({pct}%)</span></div>
-            <div className="progress"><div style={{ width: `${Math.min(100, pct)}%`, background: pct >= 100 ? '#ef4444' : pct >= 80 ? '#f59e0b' : '#22c55e' }} /></div>
+            <div className="progress"><div style={{ width: `${Math.min(100, pct)}%`, background: pct >= 100 ? '#ff3b30' : pct >= 80 ? '#ff9500' : '#34c759' }} /></div>
           </div>
         );
       })}
-      {d.budgets.length === 0 && <p>Sin presupuestos. Crea uno en Movimientos → Presupuestos.</p>}
+      {d.budgets.length === 0 && <p><small>Sin presupuestos. Crea uno en Movimientos.</small></p>}
     </div>
   );
 }
 
-function Movements({ d }) {
+function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
   const [editing, setEditing] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [filter, setFilter] = useState('');
   const [budgetCat, setBudgetCat] = useState('');
   const [budgetLimit, setBudgetLimit] = useState('');
   const list = d.txs.filter((t) => !filter || t.type === filter);
+  useEffect(() => { if (openForm) { setShowForm(true); onFormOpened(); } }, [openForm]);
+  useEffect(() => {
+    if (scrollTo) {
+      const el = document.getElementById(scrollTo);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      onScrolled();
+    }
+  }, [scrollTo]);
   async function save(data) {
     try {
       if (editing) await put(`/api/transactions/${editing.id}`, data);
@@ -156,36 +210,79 @@ function Movements({ d }) {
     <div>
       <div className="row">
         <input type="month" value={d.month} onChange={(e) => d.setMonth(e.target.value)} />
-        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrar">
           <option value="">Todos</option><option value="expense">Gastos</option><option value="income">Ingresos</option>
         </select>
         <button onClick={() => { setEditing(null); setShowForm(!showForm); }}>+ Apuntar</button>
       </div>
       {showForm && <TxForm cats={d.cats} accounts={d.accounts} onSave={save} />}
       {editing && <TxForm cats={d.cats} accounts={d.accounts} initial={editing} onSave={save} />}
-      {list.map((t) => (
-        <div key={t.id} className="row between card">
-          <span onClick={() => setEditing(t)} style={{ cursor: 'pointer' }}>
-            {t.category_icon || '💰'} {t.concept} · <small>{t.date} · {t.source === 'ia' ? 'IA' : t.source === 'recurrente' ? 'Recurrente' : 'Manual'}</small>
-          </span>
-          <span>
-            <strong className={t.type === 'expense' ? 'red' : 'green'}>{t.type === 'expense' ? '−' : '+'}{centsToEur(t.amount_cents)}</strong>{' '}
-            <button className="small" onClick={async () => { if (confirm('¿Borrar este movimiento?')) { await del(`/api/transactions/${t.id}`); d.load(); } }}>Borrar</button>
-          </span>
-        </div>
-      ))}
-      {list.length === 0 && <p>No hay movimientos en este mes.</p>}
-      <h3>Presupuesto mensual</h3>
+      <div className="card">
+        {list.map((t) => (
+          <div key={t.id} className="tx-row">
+            <span className="tx-icon" onClick={() => setEditing(t)}>{t.category_icon || '💰'}</span>
+            <span className="tx-main" onClick={() => setEditing(t)}>
+              <strong>{t.concept}</strong>
+              <small>{t.date} · {t.source === 'ia' ? 'IA' : t.source === 'recurrente' ? 'Recurrente' : 'Manual'}</small>
+            </span>
+            <span className="tx-amount">
+              <strong className={t.type === 'expense' ? 'red' : 'green'}>{t.type === 'expense' ? '−' : '+'}{centsToEur(t.amount_cents)}</strong>
+              <button className="small" onClick={async () => { if (confirm('¿Borrar este movimiento?')) { await del(`/api/transactions/${t.id}`); d.load(); } }}>Borrar</button>
+            </span>
+          </div>
+        ))}
+        {list.length === 0 && <p>No hay movimientos en este mes.</p>}
+      </div>
+      <h3 className="section-title">Presupuesto mensual</h3>
       <form className="card form" onSubmit={async (e) => { e.preventDefault(); try { await post('/api/budgets', { category_id: budgetCat || null, monthly_limit_cents: eurToCents(budgetLimit) }); setBudgetLimit(''); d.load(); } catch (err) { d.setError(err.message); } }}>
-        <select value={budgetCat} onChange={(e) => setBudgetCat(e.target.value)}>
+        <select value={budgetCat} onChange={(e) => setBudgetCat(e.target.value)} aria-label="Categoría del presupuesto">
           <option value="">Global (todo el mes)</option>
           {d.cats.filter((c) => c.kind === 'expense').map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
         </select>
         <input inputMode="decimal" placeholder="Límite en €" value={budgetLimit} onChange={(e) => setBudgetLimit(e.target.value)} required />
         <button type="submit">Guardar presupuesto</button>
       </form>
-      <TicketUpload d={d} />
+      <div id="ticket"><TicketUpload d={d} /></div>
       <CsvImport d={d} />
+    </div>
+  );
+}
+
+// Resumen legible de lo que propone la IA (antes era un JSON en crudo).
+function ProposalCard({ proposal, d, onConfirm, onDiscard }) {
+  const { kind, data } = proposal;
+  const catName = (id) => d.cats.find((c) => c.id === id)?.name || 'Sin categoría';
+  const accName = (id) => d.accounts.find((a) => a.id === id)?.name || '';
+  const goalName = (id) => d.goals.find((g) => g.id === id)?.name || '';
+  let title = ''; let amount = null; let rows = [];
+  if (kind === 'movimiento') {
+    title = data.type === 'income' ? 'Nuevo ingreso' : 'Nuevo gasto';
+    amount = data.amount_cents;
+    rows = [['Concepto', data.concept], ['Categoría', catName(data.category_id)], ['Cuenta', accName(data.account_id)], ['Fecha', data.date]];
+  } else if (kind === 'recurrente') {
+    title = 'Nuevo recurrente';
+    amount = data.amount_cents;
+    rows = [['Concepto', data.concept], ['Frecuencia', `${FREQ_LABEL[data.frequency] || data.frequency} · día ${data.day_of_month}`], ['Cuenta', accName(data.account_id)]];
+  } else if (kind === 'meta') {
+    title = 'Nueva meta de ahorro';
+    amount = data.target_amount_cents;
+    rows = [['Nombre', data.name]];
+  } else if (kind === 'aportacion') {
+    title = 'Aportación a meta';
+    amount = data.amount_cents;
+    rows = [['Meta', goalName(proposal.goalId)]];
+  }
+  return (
+    <div className="card proposal">
+      <h3>{title}</h3>
+      {amount !== null && <div className="proposal-amount">{fmtAmount(amount)}</div>}
+      <dl>
+        {rows.filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}
+      </dl>
+      <div className="row">
+        <button onClick={onConfirm}>✔ Guardar</button>
+        <button className="secondary" onClick={onDiscard}>Descartar</button>
+      </div>
     </div>
   );
 }
@@ -194,23 +291,47 @@ function Assistant({ d }) {
   const [phrase, setPhrase] = useState('');
   const [proposal, setProposal] = useState(null);
   const [answer, setAnswer] = useState('');
+  const [answerIsError, setAnswerIsError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const recRef = useRef(null);
   const hasKey = hasGeminiKey();
+
   function listen() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setAnswer('Tu navegador no tiene reconocimiento de voz. Escríbelo.'); return; }
-    const rec = new SR(); rec.lang = 'es-ES'; setListening(true);
-    rec.onresult = (e) => setPhrase(e.results[0][0].transcript);
-    rec.onend = () => setListening(false);
-    rec.onerror = () => { setListening(false); setAnswer('No se pudo escuchar. Escríbelo.'); };
-    rec.start();
+    if (!SR) { setAnswer('Tu navegador no tiene reconocimiento de voz. Escríbelo.'); setAnswerIsError(true); return; }
+    // Si ya está escuchando, parar (evita dos reconocimientos a la vez).
+    if (listening && recRef.current) { try { recRef.current.stop(); } catch { /* ya parado */ } return; }
+    const rec = new SR();
+    rec.lang = 'es-ES'; rec.interimResults = false; rec.maxAlternatives = 1;
+    recRef.current = rec;
+    setListening(true);
+    setAnswer(''); setAnswerIsError(false);
+    // Seguridad: si el reconocimiento se queda colgado, pararlo a los 20 s.
+    const safety = setTimeout(() => { try { rec.stop(); } catch { /* ya parado */ } }, 20000);
+    rec.onresult = (e) => {
+      const text = e.results[0][0].transcript || '';
+      setPhrase(text);
+      if (e.results[0].isFinal && text.trim()) ask(text);
+    };
+    rec.onerror = (e) => {
+      clearTimeout(safety);
+      setListening(false);
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setAnswer('Sin permiso de micrófono. Actívalo en el navegador y prueba otra vez, o escríbelo.');
+      else if (e.error === 'no-speech') setAnswer('No te he oído. Prueba otra vez o escríbelo.');
+      else setAnswer('No se pudo escuchar. Escríbelo.');
+      setAnswerIsError(true);
+    };
+    rec.onend = () => { clearTimeout(safety); setListening(false); };
+    try { rec.start(); } catch { clearTimeout(safety); setListening(false); }
   }
-  async function ask() {
-    if (!phrase.trim()) return;
-    setBusy(true); setProposal(null); setAnswer('');
+
+  async function ask(text) {
+    const q = (typeof text === 'string' ? text : phrase).trim();
+    if (!q || busy) return;
+    setBusy(true); setProposal(null); setAnswer(''); setAnswerIsError(false);
     try {
-      const p = await parsePhrase(phrase, d.cats);
+      const p = await parsePhrase(q, d.cats);
       if (p.accion === 'crear_movimiento') {
         const cat = d.cats.find((c) => c.name.toLowerCase() === String(p.categoria || '').toLowerCase());
         setProposal({ kind: 'movimiento', data: { type: p.tipo === 'income' ? 'income' : 'expense', amount_cents: eurToCents(p.importe), concept: p.concepto || 'Gasto', category_id: cat?.id || null, account_id: d.accounts[0]?.id || null, date: new Date().toISOString().slice(0, 10), source: 'ia' } });
@@ -237,8 +358,14 @@ function Assistant({ d }) {
       } else {
         setAnswer('No lo he entendido. Prueba con: "Me he gastado 12,50 en el súper" o "¿Qué gastos he hecho este mes?"');
       }
-    } catch (e) { setAnswer(e.message); }
-    setBusy(false);
+    } catch (e) {
+      // El error (503, timeout, sin clave...) siempre llega aquí y el
+      // spinner se limpia en finally: nunca se queda cargando.
+      setAnswer(e.message);
+      setAnswerIsError(true);
+    } finally {
+      setBusy(false);
+    }
   }
   async function confirm() {
     try {
@@ -246,36 +373,29 @@ function Assistant({ d }) {
       if (proposal.kind === 'recurrente') await post('/api/recurring', proposal.data);
       if (proposal.kind === 'meta') await post('/api/goals', proposal.data);
       if (proposal.kind === 'aportacion') await post(`/api/goals/${proposal.goalId}/contribute`, proposal.data);
-      setProposal(null); setPhrase(''); setAnswer('Guardado. ✔'); d.load();
-    } catch (e) { setAnswer(e.message); }
+      setProposal(null); setPhrase(''); setAnswer('Guardado. ✔'); setAnswerIsError(false); d.load();
+    } catch (e) { setAnswer(e.message); setAnswerIsError(true); }
   }
   if (!hasKey) {
     return (
       <div className="card">
         <h3>Asistente desactivado</h3>
         <p>Para hablar con el asistente necesitas tu clave gratuita de Gemini. La app funciona igual sin ella, apuntando a mano.</p>
-        <p>Ve a <strong>Ajustes → IA</strong>, pega tu clave y pulsa <strong>Probar conexión</strong>.</p>
+        <p>Ve a <strong>Más → Ajustes → IA</strong>, pega tu clave y pulsa <strong>Probar conexión</strong>.</p>
       </div>
     );
   }
   return (
     <div>
-      <div className="row">
-        <input placeholder='Ej. Me he gastado 12,50 en el súper' value={phrase} onChange={(e) => setPhrase(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask()} />
-        <button onClick={listen}>{listening ? 'Escuchando…' : '🎤'}</button>
-        <button onClick={ask} disabled={busy}>{busy ? '…' : 'Enviar'}</button>
+      <div className="assistant-input">
+        <input placeholder='Ej. Me he gastado 12,50 en el súper' value={phrase} onChange={(e) => setPhrase(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask()} disabled={busy} />
+        <button className={`mic-btn${listening ? ' listening' : ''}`} onClick={listen} aria-label="Hablar" disabled={busy}>🎤</button>
+        <button onClick={() => ask()} disabled={busy}>{busy ? '…' : 'Enviar'}</button>
       </div>
-      {answer && <p className="card">{answer}</p>}
-      {proposal && (
-        <div className="card confirm">
-          <h3>Revisa antes de guardar</h3>
-          <pre>{JSON.stringify(proposal, null, 2)}</pre>
-          <div className="row">
-            <button onClick={confirm}>✔ Guardar</button>
-            <button onClick={() => setProposal(null)}>Descartar</button>
-          </div>
-        </div>
-      )}
+      {listening && <p className="listening-hint">🎙 Escuchando… habla ahora</p>}
+      {busy && <p><small>Pensando…</small></p>}
+      {answer && <p className={`card answer${answerIsError ? ' error-text' : ''}`}>{answer}</p>}
+      {proposal && <ProposalCard proposal={proposal} d={d} onConfirm={confirm} onDiscard={() => setProposal(null)} />}
       <p><small>La IA propone, tú confirmas. Nada se guarda sin que lo aceptes.</small></p>
       <AffordabilityBox d={d} />
     </div>
@@ -304,9 +424,9 @@ function Goals({ d }) {
         return (
           <div key={g.id} className="card">
             <div className="row between"><strong>🎯 {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)} ({pct}%)</span></div>
-            <div className="progress"><div style={{ width: `${pct}%` }} /></div>
+            <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
             {g.deadline && <small>Fecha límite: {g.deadline}{monthly !== null && ` · aparta ${centsToEur(Math.round(monthly))} al mes para llegar`}</small>}
-            <div className="row">
+            <div className="row" style={{ marginTop: 10 }}>
               <input inputMode="decimal" placeholder="Aportar €" value={amounts[g.id] || ''} onChange={(e) => setAmounts({ ...amounts, [g.id]: e.target.value })} />
               <button onClick={async () => { try { await post(`/api/goals/${g.id}/contribute`, { amount_cents: eurToCents(amounts[g.id]), contributor_name: contributor || undefined }); setAmounts({ ...amounts, [g.id]: '' }); d.load(); } catch (err) { d.setError(err.message); } }}>Aportar</button>
               <button className="small" onClick={async () => { if (confirm(`¿Borrar la meta "${g.name}"?`)) { await del(`/api/goals/${g.id}`); d.load(); } }}>Borrar</button>
@@ -334,23 +454,25 @@ function Recurring({ d }) {
         <input placeholder="Concepto (ej. Netflix, Alquiler, Nómina)" value={concept} onChange={(e) => setConcept(e.target.value)} required />
         <input inputMode="decimal" placeholder="Importe en €" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         <div className="row">
-          <select value={type} onChange={(e) => setType(e.target.value)}><option value="expense">Gasto</option><option value="income">Ingreso</option></select>
-          <select value={frequency} onChange={(e) => setFrequency(e.target.value)}><option value="monthly">Mensual</option><option value="weekly">Semanal</option><option value="daily">Diario</option><option value="yearly">Anual</option></select>
+          <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Tipo"><option value="expense">Gasto</option><option value="income">Ingreso</option></select>
+          <select value={frequency} onChange={(e) => setFrequency(e.target.value)} aria-label="Frecuencia"><option value="monthly">Mensual</option><option value="weekly">Semanal</option><option value="daily">Diario</option><option value="yearly">Anual</option></select>
           <input type="number" min="1" max="31" placeholder="Día" value={day} onChange={(e) => setDay(e.target.value)} />
         </div>
         <button type="submit">Crear recurrente</button>
       </form>
       {d.recurring.map((r) => (
-        <div key={r.id} className="row between card">
-          <span>🔁 {r.concept} · <strong>{centsToEur(r.amount_cents)}</strong> · {r.frequency === 'monthly' ? 'mensual' : r.frequency} · próximo: {r.next_run} · {r.active ? 'activo' : 'en pausa'}</span>
-          <span>
-            <button className="small" onClick={async () => { await put(`/api/recurring/${r.id}`, { active: !r.active }); d.load(); }}>{r.active ? 'Pausar' : 'Reanudar'}</button>{' '}
-            <button className="small" onClick={async () => { if (confirm(`¿Borrar "${r.concept}"?`)) { await del(`/api/recurring/${r.id}`); d.load(); } }}>Borrar</button>
-          </span>
+        <div key={r.id} className="card">
+          <div className="row between">
+            <span>🔁 {r.concept} · <strong>{centsToEur(r.amount_cents)}</strong> · {FREQ_LABEL[r.frequency] || r.frequency} · próximo: {r.next_run} · {r.active ? 'activo' : 'en pausa'}</span>
+            <span>
+              <button className="small" onClick={async () => { await put(`/api/recurring/${r.id}`, { active: !r.active }); d.load(); }}>{r.active ? 'Pausar' : 'Reanudar'}</button>{' '}
+              <button className="small" onClick={async () => { if (confirm(`¿Borrar "${r.concept}"?`)) { await del(`/api/recurring/${r.id}`); d.load(); } }}>Borrar</button>
+            </span>
+          </div>
         </div>
       ))}
       {d.recurring.length === 0 && <p>No hay recurrentes. El alquiler, la nómina o Netflix van aquí.</p>}
-      <h3>Detector de suscripciones</h3>
+      <h3 className="section-title">Detector de suscripciones</h3>
       <Subscriptions d={d} />
     </div>
   );
@@ -360,11 +482,15 @@ function Settings({ d, user, onLogout }) {
   const [key, setKey] = useState(getGeminiKey());
   const [showKey, setShowKey] = useState(false);
   const [msg, setMsg] = useState('');
+  const [testing, setTesting] = useState(false);
   const [lastTest, setLastTest] = useState(localStorage.getItem('cofre_gemini_test') || '');
   async function test() {
+    if (testing) return;
+    setTesting(true);
     setMsg('Probando conexión…');
     try { await testGeminiConnection(); const now = new Date().toLocaleString('es-ES'); localStorage.setItem('cofre_gemini_test', now); setLastTest(now); setMsg('✔ Conexión correcta.'); }
     catch (e) { setMsg(`✘ ${e.message}`); }
+    finally { setTesting(false); }
   }
   function exportCsv() {
     const rows = [['fecha', 'tipo', 'concepto', 'categoria', 'importe_eur', 'cuenta', 'origen']];
@@ -387,12 +513,12 @@ function Settings({ d, user, onLogout }) {
         <p><small>Tu clave se guarda solo en este dispositivo. No se sube a ningún servidor ni se comparte. Quien tenga acceso desbloqueado a este dispositivo podría verla: crea la clave solo para esta app y revócala en Google AI Studio si pierdes el dispositivo.</small></p>
         <div className="row">
           <input type={showKey ? 'text' : 'password'} placeholder="Pega aquí tu clave de Gemini" value={key} onChange={(e) => setKey(e.target.value)} />
-          <button onClick={() => setShowKey(!showKey)}>{showKey ? 'Ocultar' : 'Mostrar'}</button>
+          <button className="secondary" onClick={() => setShowKey(!showKey)}>{showKey ? 'Ocultar' : 'Mostrar'}</button>
         </div>
         <div className="row">
           <button onClick={() => { saveGeminiKey(key); setMsg('✔ Clave guardada solo en este dispositivo.'); d.load(); }}>Guardar en este dispositivo</button>
-          <button onClick={test}>Probar conexión</button>
-          <button onClick={() => { clearGeminiKey(); setKey(''); localStorage.removeItem('cofre_gemini_test'); setLastTest(''); setMsg('Clave borrada. Asistente desactivado.'); }}>Borrar clave</button>
+          <button className="secondary" onClick={test} disabled={testing}>{testing ? 'Probando…' : 'Probar conexión'}</button>
+          <button className="danger" onClick={() => { clearGeminiKey(); setKey(''); localStorage.removeItem('cofre_gemini_test'); setLastTest(''); setMsg('Clave borrada. Asistente desactivado.'); }}>Borrar clave</button>
         </div>
         {msg && <p>{msg}</p>}
         <h4>Cómo crear la clave gratuita (5 pasos)</h4>
@@ -407,40 +533,84 @@ function Settings({ d, user, onLogout }) {
       </div>
       <div className="card">
         <h3>Datos</h3>
-        <button onClick={exportCsv}>Exportar movimientos del mes (CSV)</button>
+        <button className="secondary" onClick={exportCsv}>Exportar movimientos del mes (CSV)</button>
       </div>
     </div>
   );
 }
 
+function More({ go }) {
+  const items = [
+    ['recurrentes', '🔁', 'Recurrentes', 'Alquiler, nómina, Netflix… y el detector de suscripciones'],
+    ['retos', '🏆', 'Retos y rachas', 'Ahorra cada semana y mantén la racha sin gasto innecesario'],
+    ['ajustes', '⚙️', 'Ajustes', 'Tu cuenta, la clave de Gemini y exportar tus datos'],
+  ];
+  return (
+    <div className="card menu-list">
+      {items.map(([id, icon, title, desc]) => (
+        <button key={id} className="menu-row" onClick={() => go(id)}>
+          <span className="menu-icon">{icon}</span>
+          <span>{title}<small>{desc}</small></span>
+          <span className="chev">›</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const TITLES = {
+  inicio: 'Inicio', movimientos: 'Movimientos', asistente: 'Asistente', metas: 'Metas',
+  recurrentes: 'Recurrentes', retos: 'Retos', ajustes: 'Ajustes', mas: 'Más',
+};
+const SUBTITLES = {
+  inicio: 'Tu dinero, de un vistazo.',
+  asistente: 'Habla o escribe: la IA propone y tú confirmas.',
+};
+const NAV = [
+  ['inicio', 'Inicio', '🏠', false],
+  ['movimientos', 'Movimientos', '📋', false],
+  ['asistente', 'Asistente', '🤖', true],
+  ['metas', 'Metas', '🎯', false],
+  ['mas', 'Más', '•••', false],
+];
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [tab, setTab] = useState('inicio');
+  const [txOpen, setTxOpen] = useState(false);
+  const [scrollToId, setScrollToId] = useState('');
   const d = useData(user);
   useEffect(() => {
     if (localStorage.getItem('cofre_token')) get('/api/auth/me').then(setUser).catch(() => localStorage.removeItem('cofre_token'));
   }, []);
-  if (!user) return <Auth onLogin={setUser} />;
-  const tabs = [
-    ['inicio', '🏠 Inicio'], ['movimientos', '📋 Movimientos'], ['asistente', '🤖 Asistente'],
-    ['metas', '🎯 Metas'], ['recurrentes', '🔁 Recurrentes'], ['retos', '🏆 Retos'], ['ajustes', '⚙️ Ajustes'],
-  ];
+  function go(next, opts = {}) {
+    if (opts.openForm) setTxOpen(true);
+    if (opts.scrollTo) setScrollToId(opts.scrollTo);
+    setTab(next);
+  }
+  if (!user) return <div className="app"><Auth onLogin={setUser} /></div>;
+  const activeNav = ['recurrentes', 'retos', 'ajustes'].includes(tab) ? 'mas' : tab;
   return (
     <div className="app">
-      <header><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1><span>{user.email}</span></header>
+      <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1><span>{user.email}</span></header>
       {d.error && <p className="error">{d.error}</p>}
       <main>
-        {tab === 'inicio' && <Home d={d} />}
-        {tab === 'movimientos' && <Movements d={d} />}
+        <h2 className="page-title">{TITLES[tab]}</h2>
+        {SUBTITLES[tab] && <p className="page-subtitle">{SUBTITLES[tab]}</p>}
+        {tab === 'inicio' && <Home d={d} go={go} />}
+        {tab === 'movimientos' && <Movements d={d} openForm={txOpen} onFormOpened={() => setTxOpen(false)} scrollTo={scrollToId} onScrolled={() => setScrollToId('')} />}
         {tab === 'asistente' && <Assistant d={d} />}
         {tab === 'metas' && <Goals d={d} />}
         {tab === 'recurrentes' && <Recurring d={d} />}
         {tab === 'retos' && <Challenges d={d} />}
         {tab === 'ajustes' && <Settings d={d} user={user} onLogout={() => { localStorage.removeItem('cofre_token'); setUser(null); }} />}
+        {tab === 'mas' && <More go={go} />}
       </main>
-      <nav>
-        {tabs.map(([id, label]) => (
-          <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>
+      <nav className="tabbar">
+        {NAV.map(([id, label, icon, center]) => (
+          <button key={id} className={`${activeNav === id ? 'active' : ''}${center ? ' center' : ''}`} onClick={() => setTab(id)}>
+            <span className="tab-icon">{icon}</span>{label}
+          </button>
         ))}
       </nav>
     </div>

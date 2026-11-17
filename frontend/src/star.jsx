@@ -27,7 +27,7 @@ export function TicketUpload({ d }) {
       if (t.fecha) setDate(t.fecha);
       setMsg('✔ Ticket leído. Revisa los datos antes de guardar.');
     } catch (err) { setMsg(`✘ ${err.message}`); }
-    setBusy(false);
+    finally { setBusy(false); }
   }
   async function save() {
     setBusy(true); setMsg('');
@@ -36,15 +36,16 @@ export function TicketUpload({ d }) {
       await post(`/api/tickets/${ticket.id}/confirm`, { account_id: d.accounts[0]?.id || null, concept: merchant || 'Ticket', amount_cents: eurToCents(amount), date });
       setMsg('✔ Gasto guardado desde el ticket.'); setImg(''); setMerchant(''); setAmount(''); d.load();
     } catch (err) { setMsg(`✘ ${err.message}`); }
-    setBusy(false);
+    finally { setBusy(false); }
   }
   return (
     <div className="card">
       <h3>📸 Foto del ticket</h3>
+      <p><small>Haz una foto al ticket y la IA rellena el gasto por ti. Tú revisas antes de guardar.</small></p>
       <input type="file" accept="image/*" capture="environment" onChange={onFile} />
-      {img && <img src={img} alt="Ticket" style={{ maxWidth: '100%', borderRadius: 10, marginTop: 8 }} />}
+      {img && <img src={img} alt="Ticket" style={{ maxWidth: '100%', borderRadius: 14, marginTop: 10 }} />}
       {img && (
-        <div className="form" style={{ marginTop: 8 }}>
+        <div className="form" style={{ marginTop: 10 }}>
           <div className="row">
             <button onClick={extract} disabled={busy || !hasGeminiKey()}>{busy ? 'Leyendo…' : 'Leer con la IA'}</button>
             {!hasGeminiKey() && <small>Sin clave Gemini: la foto se guarda, pero rellena los datos a mano.</small>}
@@ -88,6 +89,39 @@ export function Subscriptions({ d }) {
   );
 }
 
+// ---------- 2b. Alertas de suscripciones (resumen compacto para Inicio) ----------
+export function SubscriptionAlerts({ d, onOpen }) {
+  const [list, setList] = useState(null);
+  useEffect(() => { get('/api/subscriptions').then(setList).catch(() => setList([])); }, [d.txs]);
+  if (!list || list.length === 0) return null;
+  const problems = list.filter((s) => s.price_up || s.unused);
+  if (problems.length === 0) {
+    return (
+      <div className="card">
+        <div className="row between">
+          <span><strong>🔁 Suscripciones</strong><br /><small>{list.length} detectadas · todas al día</small></span>
+          <span className="badge green">✔ Al día</span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="card">
+      <div className="row between">
+        <strong>🔁 Suscripciones · {problems.length} aviso{problems.length > 1 ? 's' : ''}</strong>
+        <button className="small" onClick={onOpen}>Ver todas</button>
+      </div>
+      {problems.slice(0, 3).map((s, i) => (
+        <p key={i}>
+          <small>{s.concept} · {centsToEur(s.amount_cents)} · </small>
+          {s.price_up && <span className="badge red">⬆ Subió de precio</span>}{' '}
+          {s.unused && <span className="badge amber">💤 Sin uso</span>}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 // ---------- 3. Regla del redondeo ----------
 export function RoundupSettings({ d }) {
   const [rules, setRules] = useState([]);
@@ -100,10 +134,10 @@ export function RoundupSettings({ d }) {
       <h3>🪙 Regla del redondeo</h3>
       <p><small>Cada gasto redondea al euro superior y la diferencia va sola a la meta que elijas. Ej.: gastas 12,50 € → 0,50 € a tu meta.</small></p>
       <form className="form" onSubmit={async (e) => { e.preventDefault(); await post('/api/roundup', { account_id: accountId || d.accounts[0]?.id, goal_id: goalId || d.goals[0]?.id }); load(); }}>
-        <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+        <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Cuenta">
           {d.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-        <select value={goalId} onChange={(e) => setGoalId(e.target.value)}>
+        <select value={goalId} onChange={(e) => setGoalId(e.target.value)} aria-label="Meta">
           {d.goals.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
         <button type="submit" disabled={!d.goals.length}>Activar redondeo</button>
@@ -143,7 +177,7 @@ export function Challenges({ d }) {
   return (
     <div>
       {streak && (
-        <div className="card balance">
+        <div className="card streak-card">
           <span>🔥 Racha sin gasto innecesario</span>
           <strong>{streak.current_streak} días</strong>
           <small>Récord: {streak.longest_streak} días · Sin gastar en ocio, restaurantes ni compras.</small>
@@ -151,7 +185,7 @@ export function Challenges({ d }) {
       )}
       <form className="card form" onSubmit={async (e) => { e.preventDefault(); await post('/api/challenges', { kind, title, target_amount_cents: eurToCents(target || '0'), end_date: end }); setTitle(''); setTarget(''); load(); }}>
         <h3>Nuevo reto</h3>
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Tipo de reto">
           <option value="weekly_savings">Ahorrar una cantidad esta semana</option>
           <option value="monthly_budget">No pasarme del presupuesto del mes</option>
           <option value="no_unnecessary_week">Una semana sin gasto innecesario</option>
@@ -168,7 +202,7 @@ export function Challenges({ d }) {
           <div key={c.id} className="card">
             <div className="row between"><strong>🏆 {c.title}</strong><span>{c.status === 'active' ? 'En curso' : c.status === 'won' ? '✔ Conseguido' : 'No conseguido'}</span></div>
             {p && <p><small>{p.detail} Progreso: {c.kind === 'no_unnecessary_week' ? `${p.progress} días limpios` : centsToEur(p.progress)} {p.target > 0 && `de ${centsToEur(p.target)}`}.</small></p>}
-            <div className="progress"><div style={{ width: `${pct}%` }} /></div>
+            <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
             {c.status === 'active' && (
               <div className="row">
                 <button className="small" onClick={async () => { await put(`/api/challenges/${c.id}`, { status: 'won' }); load(); }}>Lo conseguí ✔</button>

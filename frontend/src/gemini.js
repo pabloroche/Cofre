@@ -4,35 +4,91 @@
 // ni se guarda en la base de datos. Sin clave, el asistente no
 // se activa y la app sigue funcionando en modo manual.
 const KEY_NAME = 'cofre_gemini_key';
-const MODEL = 'gemini-3.8-flash';
+
+// Cadena de modelos: si el primero esta saturado (503) o da error,
+// se prueba el siguiente. El 3.8 es el actual; el 2.5, el de reserva.
+const MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+
+// Ninguna llamada puede quedarse colgada mas de 30 s: el AbortController
+// la corta y el error llega a la pantalla (nunca un spinner infinito).
+const TIMEOUT_MS = 30000;
+// Reintentos por modelo en 429/503, con espera creciente entre ellos.
+const MAX_TRIES_PER_MODEL = 2;
+const RETRYABLE = new Set([429, 503]);
 
 export const getGeminiKey = () => localStorage.getItem(KEY_NAME) || '';
 export const saveGeminiKey = (key) => localStorage.setItem(KEY_NAME, key.trim());
 export const clearGeminiKey = () => localStorage.removeItem(KEY_NAME);
 export const hasGeminiKey = () => Boolean(getGeminiKey());
 
-async function geminiAsk(prompt) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Una sola llamada a Gemini con timeout, reintentos y cambio de modelo.
+// Siempre resuelve con el texto o rechaza con un error en español:
+// ninguna promesa queda colgada y ningun estado de carga queda vivo.
+async function callGemini(contents) {
   const key = getGeminiKey();
   if (!key) throw new Error('No hay clave de Gemini. Ponla en Ajustes > IA.');
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+  let lastError = null;
+
+  for (const model of MODELS) {
+    for (let attempt = 1; attempt <= MAX_TRIES_PER_MODEL; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents }),
+            signal: ctrl.signal,
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          return data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+        }
+        const msg = data?.error?.message || '';
+        // 429 (cuota) y 503 (modelo saturado): reintentar con espera
+        // creciente; si el modelo no se recupera, pasa al siguiente.
+        if (RETRYABLE.has(res.status)) {
+          lastError = new Error(
+            res.status === 503
+              ? 'Gemini está saturado ahora mismo. Inténtalo de nuevo en unos segundos.'
+              : 'Demasiadas peticiones a Gemini. Espera unos segundos e inténtalo de nuevo.'
+          );
+          if (attempt < MAX_TRIES_PER_MODEL) await sleep(1500 * attempt);
+          continue;
+        }
+        // Un 400 por modelo retirado no es un problema de clave: que se
+        // vea el mensaje real de Google en vez de "clave no valida".
+        if (res.status === 400 && msg.toLowerCase().includes('model')) throw new Error(msg);
+        if (res.status === 400 || res.status === 403) throw new Error('Clave no válida. Revísala en Ajustes > IA.');
+        if (res.status === 404) throw new Error('Ese modelo de Gemini ya no existe. Actualiza la app.');
+        throw new Error(msg || 'Gemini no responde ahora mismo.');
+      } catch (e) {
+        if (e.name === 'AbortError') {
+          // La llamada tardo mas de 30 s. El otro modelo colgaria igual
+          // (es la misma red), asi que el error sale directo.
+          throw new Error('Gemini ha tardado demasiado. Comprueba tu conexión e inténtalo de nuevo.');
+        }
+        if (e instanceof TypeError) {
+          // Fallo de red (sin internet, DNS...): el otro modelo fallaria igual.
+          throw new Error('No hay conexión con Gemini. Comprueba tu internet e inténtalo de nuevo.');
+        }
+        throw e; // error ya traducido a español: sale directo.
+      } finally {
+        clearTimeout(timer);
+      }
     }
-  );
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = data?.error?.message || '';
-    // Un 400 por modelo retirado no es un problema de clave: que se
-    // vea el mensaje real de Google en vez de "clave no valida".
-    if (res.status === 400 && msg.toLowerCase().includes('model')) throw new Error(msg);
-    if (res.status === 400 || res.status === 403) throw new Error('Clave no valida. Revisala en Ajustes > IA.');
-    if (res.status === 429) throw new Error('Cuota gratuita agotada por ahora. Intentalo mas tarde.');
-    throw new Error(msg || 'Gemini no responde ahora mismo.');
+    // Este modelo no respondio bien: probar el siguiente de la cadena.
   }
-  return data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  throw lastError || new Error('Gemini no responde ahora mismo.');
+}
+
+async function geminiAsk(prompt) {
+  return callGemini([{ parts: [{ text: prompt }] }]);
 }
 
 export async function testGeminiConnection() {
@@ -77,24 +133,12 @@ export async function extractTicket(imageDataUrl) {
   if (!key) throw new Error('Sin clave de Gemini: la foto se guarda, pero sin extraccion automatica.');
   const match = imageDataUrl.match(/^data:(image\/[a-z]+);base64,(.+)$/);
   if (!match) throw new Error('La foto no es una imagen valida.');
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { text: 'Lee este ticket de compra. Devuelve SOLO un JSON valido: {"comercio":"nombre","importe":12.5,"fecha":"YYYY-MM-DD"}. Si algo no se lee, pon null en ese campo.' },
-            { inlineData: { mimeType: match[1], data: match[2] } },
-          ],
-        }],
-      }),
-    }
-  );
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error?.message || 'Gemini Vision no responde.');
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  const text = await callGemini([{
+    parts: [
+      { text: 'Lee este ticket de compra. Devuelve SOLO un JSON valido: {"comercio":"nombre","importe":12.5,"fecha":"YYYY-MM-DD"}. Si algo no se lee, pon null en ese campo.' },
+      { inlineData: { mimeType: match[1], data: match[2] } },
+    ],
+  }]);
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start < 0 || end < 0) throw new Error('No se pudo leer el ticket. Rellena los datos a mano.');
