@@ -4,7 +4,7 @@
 // ni se guarda en la base de datos. Sin clave, el asistente no
 // se activa y la app sigue funcionando en modo manual.
 const KEY_NAME = 'cofre_gemini_key';
-const MODEL = 'gemini-2.0-flash';
+const MODEL = 'gemini-3.8-flash';
 
 export const getGeminiKey = () => localStorage.getItem(KEY_NAME) || '';
 export const saveGeminiKey = (key) => localStorage.setItem(KEY_NAME, key.trim());
@@ -25,6 +25,9 @@ async function geminiAsk(prompt) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data?.error?.message || '';
+    // Un 400 por modelo retirado no es un problema de clave: que se
+    // vea el mensaje real de Google en vez de "clave no valida".
+    if (res.status === 400 && msg.toLowerCase().includes('model')) throw new Error(msg);
     if (res.status === 400 || res.status === 403) throw new Error('Clave no valida. Revisala en Ajustes > IA.');
     if (res.status === 429) throw new Error('Cuota gratuita agotada por ahora. Intentalo mas tarde.');
     throw new Error(msg || 'Gemini no responde ahora mismo.');
