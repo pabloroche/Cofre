@@ -6,10 +6,11 @@
 const KEY_NAME = 'cofre_gemini_key';
 
 // Cadena de modelos: si el primero esta saturado (503) o tarda demasiado,
-// se prueba el siguiente. El 3.8 es el actual; los Lite son las reservas
-// que recomienda Google (el 2.5-flash quedo deprecado en nov 2026 y ya
-// no sirve como reserva para claves nuevas).
-const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+// se prueba el siguiente. Empieza por el 3.5-flash-lite: es el que respondio
+// en vivo cuando el 3.8 estaba saturado (probado por Pablo 2026-11-17).
+// El 3.8 es el modelo actual y queda de reserva; el 2.5-flash quedo
+// deprecado en nov 2026 y ya no esta en la cadena.
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite'];
 
 // Ninguna llamada puede quedarse colgada: el AbortController la corta y
 // se pasa al siguiente modelo (nunca un spinner infinito). Las fotos
