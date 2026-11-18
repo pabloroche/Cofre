@@ -17,18 +17,18 @@ const addMonths = (date, n) => { const d = new Date(date); d.setMonth(d.getMonth
 const isoDate = (d) => d.toISOString().slice(0, 10);
 
 const CATS = [
-  { id: 'demo-cat-super', name: 'Supermercado', kind: 'expense', icon: '🛒', color: '#34c759' },
-  { id: 'demo-cat-vivienda', name: 'Vivienda', kind: 'expense', icon: '🏠', color: '#0a84ff' },
-  { id: 'demo-cat-suscripciones', name: 'Suscripciones', kind: 'expense', icon: '🔁', color: '#af52de' },
-  { id: 'demo-cat-transporte', name: 'Transporte', kind: 'expense', icon: '🚗', color: '#ff9500' },
-  { id: 'demo-cat-restaurantes', name: 'Restaurantes', kind: 'expense', icon: '🍽️', color: '#ff375f' },
-  { id: 'demo-cat-salud', name: 'Salud', kind: 'expense', icon: '💊', color: '#30b0c7' },
-  { id: 'demo-cat-deporte', name: 'Deporte', kind: 'expense', icon: '🏋️', color: '#32ade6' },
-  { id: 'demo-cat-compras', name: 'Compras', kind: 'expense', icon: '🛍️', color: '#bf5af2' },
-  { id: 'demo-cat-ocio', name: 'Ocio', kind: 'expense', icon: '🎬', color: '#ff9f0a' },
-  { id: 'demo-cat-servicios', name: 'Servicios', kind: 'expense', icon: '💡', color: '#ffd60a' },
-  { id: 'demo-cat-nomina', name: 'Nómina', kind: 'income', icon: '💼', color: '#34c759' },
-  { id: 'demo-cat-otros', name: 'Otros', kind: 'income', icon: '💰', color: '#8e8e93' },
+  { id: 'demo-cat-super', name: 'Supermercado', kind: 'expense', icon: 'cart', color: '#34c759' },
+  { id: 'demo-cat-vivienda', name: 'Vivienda', kind: 'expense', icon: 'home', color: '#0a84ff' },
+  { id: 'demo-cat-suscripciones', name: 'Suscripciones', kind: 'expense', icon: 'refresh', color: '#af52de' },
+  { id: 'demo-cat-transporte', name: 'Transporte', kind: 'expense', icon: 'car', color: '#ff9500' },
+  { id: 'demo-cat-restaurantes', name: 'Restaurantes', kind: 'expense', icon: 'food', color: '#ff375f' },
+  { id: 'demo-cat-salud', name: 'Salud', kind: 'expense', icon: 'health', color: '#30b0c7' },
+  { id: 'demo-cat-deporte', name: 'Deporte', kind: 'expense', icon: 'sport', color: '#32ade6' },
+  { id: 'demo-cat-compras', name: 'Compras', kind: 'expense', icon: 'bag', color: '#bf5af2' },
+  { id: 'demo-cat-ocio', name: 'Ocio', kind: 'expense', icon: 'film', color: '#ff9f0a' },
+  { id: 'demo-cat-servicios', name: 'Servicios', kind: 'expense', icon: 'bulb', color: '#ffd60a' },
+  { id: 'demo-cat-nomina', name: 'Nómina', kind: 'income', icon: 'briefcase', color: '#34c759' },
+  { id: 'demo-cat-otros', name: 'Otros', kind: 'income', icon: 'wallet', color: '#8e8e93' },
 ];
 
 // Movimientos del mes: comercios españoles reales, con la nómina,
@@ -65,7 +65,7 @@ export function buildDemoData(month) {
   const txs = TX_DEFS.map((t, i) => ({
     id: `demo-tx-${i}`,
     user_id: 'demo', account_id: 'demo-acc-1', account_name: 'Cuenta principal',
-    category_id: catByName(t.cat)?.id || null, category_name: t.cat, category_icon: catByName(t.cat)?.icon || '💰',
+    category_id: catByName(t.cat)?.id || null, category_name: t.cat, category_icon: catByName(t.cat)?.icon || 'wallet',
     type: t.type, amount_cents: t.amount, concept: t.concept, note: '', date: date(t.day), source: 'manual',
   })).sort((a, b) => b.date.localeCompare(a.date));
 

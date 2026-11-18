@@ -1,6 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { get, post, put, del, eurToCents, centsToEur } from './api.js';
 import { hasGeminiKey, extractTicket } from './gemini.js';
+import {
+  IconCamera, IconCheck, IconX, IconAlert, IconTrendingUp, IconRefresh, IconTrophy,
+  IconCoin, IconFlame, IconHelp, IconDownload, IconLink, IconUser, IconMoon,
+  IconChevronRight,
+} from './icons.jsx';
+
+// Avisos de suscripción: mismo componente en la lista y en el resumen.
+function SubBadges({ s }) {
+  return (
+    <>
+      {s.price_up && <span className="badge red"><IconTrendingUp size={13} className="icon-inline-sm" /> Subió de precio</span>}{' '}
+      {s.unused && <span className="badge amber"><IconMoon size={13} className="icon-inline-sm" /> Sin uso</span>}{' '}
+      {!s.price_up && !s.unused && <span className="badge green"><IconCheck size={13} className="icon-inline-sm" /> Al día</span>}
+    </>
+  );
+}
 
 // ---------- 1. Foto del ticket ----------
 export function TicketUpload({ d }) {
@@ -9,6 +25,7 @@ export function TicketUpload({ d }) {
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [msg, setMsg] = useState('');
+  const [msgKind, setMsgKind] = useState('');
   const [busy, setBusy] = useState(false);
   function onFile(e) {
     const f = e.target.files?.[0];
@@ -19,28 +36,28 @@ export function TicketUpload({ d }) {
   }
   async function extract() {
     if (!img) return;
-    setBusy(true); setMsg('');
+    setBusy(true); setMsg(''); setMsgKind('');
     try {
-      const t = await extractTicket(img, (s) => setMsg(s));
+      const t = await extractTicket(img, (s) => { setMsg(s); setMsgKind(''); });
       if (t.comercio) setMerchant(t.comercio);
       if (t.importe) setAmount(String(t.importe).replace('.', ','));
       if (t.fecha) setDate(t.fecha);
-      setMsg('✔ Ticket leído. Revisa los datos antes de guardar.');
-    } catch (err) { setMsg(`✘ ${err.message}`); }
+      setMsg('Ticket leído. Revisa los datos antes de guardar.'); setMsgKind('ok');
+    } catch (err) { setMsg(err.message); setMsgKind('error'); }
     finally { setBusy(false); }
   }
   async function save() {
-    setBusy(true); setMsg('');
+    setBusy(true); setMsg(''); setMsgKind('');
     try {
       const ticket = await post('/api/tickets', { image_base64: img, merchant, amount_cents: eurToCents(amount), ticket_date: date });
       await post(`/api/tickets/${ticket.id}/confirm`, { account_id: d.accounts[0]?.id || null, concept: merchant || 'Ticket', amount_cents: eurToCents(amount), date });
-      setMsg('✔ Gasto guardado desde el ticket.'); setImg(''); setMerchant(''); setAmount(''); d.load();
-    } catch (err) { setMsg(`✘ ${err.message}`); }
+      setMsg('Gasto guardado desde el ticket.'); setMsgKind('ok'); setImg(''); setMerchant(''); setAmount(''); d.load();
+    } catch (err) { setMsg(err.message); setMsgKind('error'); }
     finally { setBusy(false); }
   }
   return (
     <div className="card">
-      <h3>📸 Foto del ticket</h3>
+      <h3><IconCamera size={19} className="icon-inline" /> Foto del ticket</h3>
       <p><small>Haz una foto al ticket y la IA rellena el gasto por ti. Tú revisas antes de guardar.</small></p>
       <input type="file" accept="image/*" capture="environment" onChange={onFile} />
       {img && <img src={img} alt="Ticket" style={{ maxWidth: '100%', borderRadius: 14, marginTop: 10 }} />}
@@ -56,7 +73,7 @@ export function TicketUpload({ d }) {
           <button onClick={save} disabled={busy || !amount}>Guardar gasto del ticket</button>
         </div>
       )}
-      {msg && <p>{msg}</p>}
+      {msg && <p className={msgKind === 'error' ? 'error-text' : msgKind === 'ok' ? 'green' : ''}>{msg}</p>}
     </div>
   );
 }
@@ -65,20 +82,16 @@ export function TicketUpload({ d }) {
 export function Subscriptions({ d }) {
   const [list, setList] = useState([]);
   useEffect(() => { get('/api/subscriptions').then(setList).catch(() => {}); }, [d.txs]);
-  if (!list.length) return <p>No se detectan suscripciones todavía.</p>;
+  if (!list.length) return <p>No se detectan suscripciones todavía. Aparecen aquí cuando un cargo se repite cada mes.</p>;
   return (
     <div>
       {list.map((s, i) => (
         <div key={i} className="card">
           <div className="row between">
-            <strong>🔁 {s.concept}</strong>
+            <strong><IconRefresh size={15} className="icon-inline-sm" /> {s.concept}</strong>
             <span>{centsToEur(s.amount_cents)}{s.frequency ? ` · ${s.frequency}` : ''}{s.times ? ` · ${s.times} cargos` : ''}</span>
           </div>
-          <p>
-            {s.price_up && <span className="badge red">⬆ Subió de precio</span>}{' '}
-            {s.unused && <span className="badge amber">💤 Sin uso</span>}{' '}
-            {!s.price_up && !s.unused && <span className="badge green">✔ Al día</span>}
-          </p>
+          <p><SubBadges s={s} /></p>
           <p><small>{s.suggestion}</small></p>
           {s.source === 'recurrente' && s.active && (
             <button className="small" onClick={async () => { await put(`/api/recurring/${s.id}`, { active: false }); d.load(); }}>Pausar suscripción</button>
@@ -99,8 +112,8 @@ export function SubscriptionAlerts({ d, onOpen }) {
     return (
       <div className="card">
         <div className="row between">
-          <span><strong>🔁 Suscripciones</strong><br /><small>{list.length} detectadas · todas al día</small></span>
-          <span className="badge green">✔ Al día</span>
+          <span><strong><IconRefresh size={15} className="icon-inline-sm" /> Suscripciones</strong><br /><small>{list.length} detectadas · todas al día</small></span>
+          <span className="badge green"><IconCheck size={13} className="icon-inline-sm" /> Al día</span>
         </div>
       </div>
     );
@@ -108,14 +121,13 @@ export function SubscriptionAlerts({ d, onOpen }) {
   return (
     <div className="card">
       <div className="row between">
-        <strong>🔁 Suscripciones · {problems.length} aviso{problems.length > 1 ? 's' : ''}</strong>
+        <strong><IconRefresh size={15} className="icon-inline-sm" /> Suscripciones · {problems.length} aviso{problems.length > 1 ? 's' : ''}</strong>
         <button className="small" onClick={onOpen}>Ver todas</button>
       </div>
       {problems.slice(0, 3).map((s, i) => (
         <p key={i}>
           <small>{s.concept} · {centsToEur(s.amount_cents)} · </small>
-          {s.price_up && <span className="badge red">⬆ Subió de precio</span>}{' '}
-          {s.unused && <span className="badge amber">💤 Sin uso</span>}
+          <SubBadges s={s} />
         </p>
       ))}
     </div>
@@ -131,8 +143,8 @@ export function RoundupSettings({ d }) {
   useEffect(() => { load(); }, [d.goals]);
   return (
     <div className="card">
-      <h3>🪙 Regla del redondeo</h3>
-      <p><small>Cada gasto redondea al euro superior y la diferencia va sola a la meta que elijas. Ej.: gastas 12,50 € → 0,50 € a tu meta.</small></p>
+      <h3><IconCoin size={19} className="icon-inline" /> Regla del redondeo</h3>
+      <p><small>Cada gasto redondea al euro superior y la diferencia va sola a la meta que elijas. Ejemplo: gastas 12,50 € y 0,50 € van a tu meta.</small></p>
       <form className="form" onSubmit={async (e) => { e.preventDefault(); await post('/api/roundup', { account_id: accountId || d.accounts[0]?.id, goal_id: goalId || d.goals[0]?.id }); load(); }}>
         <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Cuenta">
           {d.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -144,7 +156,7 @@ export function RoundupSettings({ d }) {
       </form>
       {rules.map((r) => (
         <div key={r.id} className="row between">
-          <span>{r.account_name} → {r.goal_name} · {r.active ? 'activo' : 'en pausa'}</span>
+          <span>{r.account_name} <IconChevronRight size={13} className="icon-inline-sm" /> {r.goal_name} · {r.active ? 'activo' : 'en pausa'}</span>
           <span>
             <button className="small" onClick={async () => { await put(`/api/roundup/${r.id}`, { active: !r.active }); load(); }}>{r.active ? 'Pausar' : 'Reanudar'}</button>{' '}
             <button className="small" onClick={async () => { await del(`/api/roundup/${r.id}`); load(); }}>Borrar</button>
@@ -178,7 +190,7 @@ export function Challenges({ d }) {
     <div>
       {streak && (
         <div className="card streak-card">
-          <span>🔥 Racha sin gasto innecesario</span>
+          <span><IconFlame size={18} className="icon-inline-sm" /> Racha sin gasto innecesario</span>
           <strong>{streak.current_streak} días</strong>
           <small>Récord: {streak.longest_streak} días · Sin gastar en ocio, restaurantes ni compras.</small>
         </div>
@@ -200,12 +212,12 @@ export function Challenges({ d }) {
         const pct = p && p.target > 0 ? Math.min(100, Math.round((p.progress / p.target) * 100)) : p ? Math.min(100, p.progress * 10) : 0;
         return (
           <div key={c.id} className="card">
-            <div className="row between"><strong>🏆 {c.title}</strong><span>{c.status === 'active' ? 'En curso' : c.status === 'won' ? '✔ Conseguido' : 'No conseguido'}</span></div>
+            <div className="row between"><strong><IconTrophy size={16} className="icon-inline-sm" /> {c.title}</strong><span>{c.status === 'active' ? 'En curso' : c.status === 'won' ? (<><IconCheck size={14} className="icon-inline-sm" /> Conseguido</>) : 'No conseguido'}</span></div>
             {p && <p><small>{p.detail} Progreso: {c.kind === 'no_unnecessary_week' ? `${p.progress} días limpios` : centsToEur(p.progress)} {p.target > 0 && `de ${centsToEur(p.target)}`}.</small></p>}
             <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
             {c.status === 'active' && (
               <div className="row">
-                <button className="small" onClick={async () => { await put(`/api/challenges/${c.id}`, { status: 'won' }); load(); }}>Lo conseguí ✔</button>
+                <button className="small" onClick={async () => { await put(`/api/challenges/${c.id}`, { status: 'won' }); load(); }}><IconCheck size={13} className="icon-inline-sm" /> Lo conseguí</button>
                 <button className="small" onClick={async () => { await put(`/api/challenges/${c.id}`, { status: 'lost' }); load(); }}>No lo conseguí</button>
               </div>
             )}
@@ -228,7 +240,7 @@ export function AffordabilityBox({ d }) {
   }
   return (
     <div className="card">
-      <h3>🤔 ¿Me lo puedo permitir?</h3>
+      <h3><IconHelp size={19} className="icon-inline" /> ¿Me lo puedo permitir?</h3>
       <div className="row">
         <input inputMode="decimal" placeholder="¿Cuánto cuesta? €" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <input placeholder="¿En qué? (ej. auriculares)" value={concept} onChange={(e) => setConcept(e.target.value)} />
@@ -236,7 +248,10 @@ export function AffordabilityBox({ d }) {
       </div>
       {result && !result.error && (
         <div>
-          <p><strong>{result.verdict === 'si' ? '✅ Sí' : result.verdict === 'con_cuidado' ? '⚠️ Sí, pero justo' : '🛑 Mejor no'}:</strong> {result.verdict_text}</p>
+          <p><strong className={result.verdict === 'si' ? 'green' : result.verdict === 'con_cuidado' ? 'amber-text' : 'red'}>
+            {result.verdict === 'si' ? <IconCheck size={18} className="icon-inline-sm" /> : result.verdict === 'con_cuidado' ? <IconAlert size={18} className="icon-inline-sm" /> : <IconX size={18} className="icon-inline-sm" />}
+            {' '}{result.verdict === 'si' ? 'Sí' : result.verdict === 'con_cuidado' ? 'Sí, pero justo' : 'Mejor no'}:
+          </strong> {result.verdict_text}</p>
           {result.reasons.map((r, i) => <p key={i}><small>· {r}</small></p>)}
           <p><small>Disponible tras fijos y metas: {centsToEur(result.available_cents)}.</small></p>
         </div>
@@ -259,9 +274,9 @@ export function ForecastAndAlerts({ d }) {
   return (
     <div>
       <div className="card">
-        <div className="row between"><strong>📈 Fin de mes (día {forecast.day} de {forecast.days_in_month})</strong><span>{centsToEur(forecast.projected_cents)} previstos</span></div>
+        <div className="row between"><strong><IconTrendingUp size={17} className="icon-inline-sm" /> Fin de mes (día {forecast.day} de {forecast.days_in_month})</strong><span>{centsToEur(forecast.projected_cents)} previstos</span></div>
         <small>Ritmo actual: {centsToEur(forecast.daily_cents)} / día · Gastado: {centsToEur(forecast.expense_cents)} · Ingresado: {centsToEur(forecast.income_cents)}</small>
-        {forecast.alerts.map((a, i) => <p key={i} className="error">⚠️ {a}</p>)}
+        {forecast.alerts.map((a, i) => <p key={i} className="error"><IconAlert size={15} className="icon-inline-sm" /> {a}</p>)}
       </div>
       {alerts.map((a, i) => (
         <div key={i} className="card"><strong>{a.title}</strong><p><small>{a.body}</small></p></div>
@@ -276,6 +291,7 @@ export function CsvImport({ d }) {
   const [rows, setRows] = useState([]);
   const [map, setMap] = useState({ date: 0, concept: 1, amount: 2 });
   const [msg, setMsg] = useState('');
+  const [msgKind, setMsgKind] = useState('');
   const [fileName, setFileName] = useState('');
   function parseCsv(text) {
     const lines = text.split(/\r?\n/).filter((l) => l.trim());
@@ -304,12 +320,12 @@ export function CsvImport({ d }) {
       amount_cents: eurToCents(String(r[map.amount] || '0').replace(/\./g, '').replace(',', '.')),
     })).filter((r) => r.date && r.concept);
     const res = await post('/api/import', { filename: fileName, rows: data }).catch((e) => ({ error: e.message }));
-    if (res.error) setMsg(`✘ ${res.error}`);
-    else { setMsg(`✔ Importados ${res.imported} movimientos (${res.skipped} saltados).`); setRows([]); d.load(); }
+    if (res.error) { setMsg(res.error); setMsgKind('error'); }
+    else { setMsg(`Importados ${res.imported} movimientos (${res.skipped} saltados).`); setMsgKind('ok'); setRows([]); d.load(); }
   }
   return (
     <div className="card">
-      <h3>📥 Importar CSV del banco</h3>
+      <h3><IconDownload size={19} className="icon-inline" /> Importar CSV del banco</h3>
       <input type="file" accept=".csv,text/csv" onChange={onFile} />
       {rows.length > 0 && (
         <div>
@@ -325,7 +341,7 @@ export function CsvImport({ d }) {
           <button onClick={doImport}>Importar {rows.length} movimientos</button>
         </div>
       )}
-      {msg && <p>{msg}</p>}
+      {msg && <p className={msgKind === 'error' ? 'error-text' : msgKind === 'ok' ? 'green' : ''}>{msg}</p>}
       <p><small>Los importes negativos se importan como gastos. Revisa siempre la vista previa: nada se guarda hasta pulsar Importar.</small></p>
     </div>
   );
@@ -347,17 +363,17 @@ export function SharedGoal({ d, goal }) {
   }
   useEffect(() => { load(); }, [goal.id, goal.share_code]);
   if (!goal.shared) {
-    return <button className="small" onClick={async () => { const g = await post(`/api/goals/${goal.id}/share`, {}); setCode(g.share_code); d.load(); }}>🔗 Compartir este cofre</button>;
+    return <button className="small" onClick={async () => { const g = await post(`/api/goals/${goal.id}/share`, {}); setCode(g.share_code); d.load(); }}><IconLink size={14} className="icon-inline-sm" /> Compartir este cofre</button>;
   }
   return (
     <div style={{ marginTop: 8 }}>
-      <p><small>🔗 Cofre compartido · código: <strong>{code}</strong> (cualquiera con el código puede ver el progreso).</small></p>
+      <p><small><IconLink size={14} className="icon-inline-sm" /> Cofre compartido · código: <strong>{code}</strong> (cualquiera con el código puede ver el progreso).</small></p>
       {byPerson.map((p, i) => <p key={i}><small>· {p.who}: {centsToEur(p.total)}</small></p>)}
       <div className="row">
         <input placeholder="Nombre de la persona (ej. Alba)" value={name} onChange={(e) => setName(e.target.value)} />
         <button className="small" onClick={async () => { if (!name.trim()) return; await post(`/api/goals/${goal.id}/members`, { display_name: name.trim() }); setName(''); load(); }}>Añadir persona</button>
       </div>
-      {members.map((m) => <p key={m.id}><small>👤 {m.display_name}{m.email ? ` (${m.email})` : ''}</small></p>)}
+      {members.map((m) => <p key={m.id}><small><IconUser size={14} className="icon-inline-sm" /> {m.display_name}{m.email ? ` (${m.email})` : ''}</small></p>)}
     </div>
   );
 }

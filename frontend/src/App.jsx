@@ -4,6 +4,11 @@ import { getGeminiKey, saveGeminiKey, clearGeminiKey, hasGeminiKey, testGeminiCo
 import { isDemo, enterDemo, exitDemo, DEMO_USER } from './demo.js';
 import { parseLocalPhrase, availableToSpend } from './local.js';
 import { TicketUpload, Subscriptions, SubscriptionAlerts, RoundupSettings, Challenges, AffordabilityBox, ForecastAndAlerts, CsvImport, SharedGoal } from './star.jsx';
+import {
+  IconHome, IconList, IconChat, IconTarget, IconPlus, IconCamera, IconMic, IconCheck,
+  IconTrendingUp, IconTrendingDown, IconRefresh, IconTrophy, IconSettings, IconEye,
+  IconChevronRight, IconChevronDown, IconSave, CategoryIcon,
+} from './icons.jsx';
 
 const MONTH = new Date().toISOString().slice(0, 7);
 const eur = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -66,7 +71,7 @@ function Auth({ onLogin, onDemo, initialMode = 'login' }) {
         <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
           {mode === 'login' ? '¿No tienes cuenta? Crear una' : '¿Ya tienes cuenta? Entrar'}
         </button>
-        <button className="demo-cta" onClick={onDemo}>👀 Probar sin cuenta — ver la demo</button>
+        <button className="demo-cta" onClick={onDemo}><IconEye size={18} className="icon-inline-sm" /> Probar sin cuenta — ver la demo</button>
         <p><small>Explora la app con datos de ejemplo. Nada se guarda hasta que crees tu cuenta.</small></p>
         <p><small>Tu clave de Gemini, si la usas, vive solo en tu dispositivo.</small></p>
       </div>
@@ -81,23 +86,35 @@ function TxForm({ cats, accounts, onSave, initial }) {
   const [categoryId, setCategoryId] = useState(initial?.category_id || '');
   const [accountId, setAccountId] = useState(initial?.account_id || accounts[0]?.id || '');
   const [date, setDate] = useState(initial?.date || new Date().toISOString().slice(0, 10));
+  // Al crear, solo se ven importe y concepto: categoría, cuenta y fecha
+  // llevan valores por defecto y se abren con "Más detalles". Al editar
+  // se ven todos los campos desde el principio.
+  const [showMore, setShowMore] = useState(Boolean(initial));
   return (
     <form className="card form" onSubmit={(e) => { e.preventDefault(); onSave({ type, amount_cents: eurToCents(amount), concept, category_id: categoryId || null, account_id: accountId || null, date }); }}>
       <div className="segmented">
         <button type="button" className={type === 'expense' ? 'active' : ''} onClick={() => setType('expense')}>Gasto</button>
         <button type="button" className={type === 'income' ? 'active' : ''} onClick={() => setType('income')}>Ingreso</button>
       </div>
-      <input inputMode="decimal" placeholder="Importe en € (ej. 12,50)" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+      <input inputMode="decimal" placeholder="Importe en € (ej. 12,50)" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus={!initial} />
       <input placeholder="Concepto (ej. Supermercado)" value={concept} onChange={(e) => setConcept(e.target.value)} required />
-      <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Categoría">
-        <option value="">Sin categoría</option>
-        {cats.filter((c) => c.kind === type).map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
-      </select>
-      <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Cuenta">
-        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select>
-      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-      <button type="submit">{initial ? 'Guardar cambios' : 'Apuntar'}</button>
+      {!showMore ? (
+        <button type="button" className="link details-toggle" onClick={() => setShowMore(true)}>
+          Más detalles: categoría, cuenta y fecha <IconChevronDown size={15} className="icon-inline-sm" />
+        </button>
+      ) : (
+        <>
+          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Categoría">
+            <option value="">Sin categoría</option>
+            {cats.filter((c) => c.kind === type).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Cuenta">
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </>
+      )}
+      <button type="submit">{initial ? 'Guardar cambios' : 'Apuntar gasto'}</button>
     </form>
   );
 }
@@ -112,48 +129,62 @@ function Home({ d, go }) {
   const day = new Date().getDate();
   const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
   const daily = summary.expense_cents / Math.max(1, day);
+  // Lo primero es lo que puedes gastar, no el saldo total: el total
+  // engaña porque incluye el dinero apartado en metas y los fijos.
+  const avail = availableToSpend(d);
   return (
     <div>
       <div className="hero rise" style={{ '--d': '0ms' }}>
-        <span className="hero-label">Saldo total</span>
-        <strong>{centsToEur(summary.balance_cents)}</strong>
+        <span className="hero-label">Disponible para gastar</span>
+        <strong>{centsToEur(avail.available)}</strong>
         <div className="hero-chips">
-          <span className="chip">↑ Ingresos: {centsToEur(summary.income_cents)}</span>
-          <span className="chip">↓ Gastos: {centsToEur(summary.expense_cents)}</span>
+          <span className="chip"><IconTrendingUp size={14} className="icon-inline-sm" /> Ingresos: {centsToEur(summary.income_cents)}</span>
+          <span className="chip"><IconTrendingDown size={14} className="icon-inline-sm" /> Gastos: {centsToEur(summary.expense_cents)}</span>
         </div>
+        <small>Saldo total: {centsToEur(summary.balance_cents)} · Fijos del mes: {centsToEur(avail.fixed)} · Metas: {centsToEur(Math.round(avail.goalsMonthly))} / mes</small>
         <small>Ritmo: {centsToEur(Math.round(daily))} / día · Proyección a fin de mes: {centsToEur(Math.round(daily * daysInMonth))} de gasto</small>
       </div>
 
       <div className="quick-actions rise" style={{ '--d': '70ms' }}>
-        <button className="qa primary" onClick={() => go('movimientos', { openForm: true })}>
-          <span className="qa-icon">＋</span>Añadir gasto
+        <button className="qa-hero" onClick={() => go('movimientos', { openForm: true })}>
+          <IconPlus size={22} /> Apuntar gasto
         </button>
-        <button className="qa" onClick={() => go('movimientos', { scrollTo: 'ticket' })}>
-          <span className="qa-icon">📸</span>Foto del ticket
-        </button>
-        <button className="qa" onClick={() => go('asistente')}>
-          <span className="qa-icon">🤖</span>Asistente
-        </button>
+        <div className="qa-row">
+          <button className="qa" onClick={() => go('movimientos', { scrollTo: 'ticket' })}>
+            <IconCamera size={26} /> Foto del ticket
+          </button>
+          <button className="qa" onClick={() => go('asistente')}>
+            <IconChat size={26} /> Asistente
+          </button>
+        </div>
       </div>
 
       <div className="rise" style={{ '--d': '140ms' }}><ForecastAndAlerts d={d} /></div>
       <div className="rise" style={{ '--d': '200ms' }}><AffordabilityBox d={d} /></div>
       <div className="rise" style={{ '--d': '260ms' }}><SubscriptionAlerts d={d} onOpen={() => go('recurrentes')} /></div>
 
-      {d.goals.length > 0 && (
+      {d.goals.length > 0 ? (
         <div className="rise" style={{ '--d': '320ms' }}>
           <h3 className="section-title">Tus metas</h3>
           {d.goals.slice(0, 2).map((g) => {
             const pct = Math.min(100, Math.round((Number(g.saved_cents) / Number(g.target_amount_cents)) * 100));
             return (
               <div key={g.id} className="card" onClick={() => go('metas')} style={{ cursor: 'pointer' }}>
-                <div className="row between"><strong>🎯 {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)}</span></div>
+                <div className="row between"><strong><IconTarget size={17} className="icon-inline-sm" /> {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)}</span></div>
                 <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
                 <small>{pct}% conseguido</small>
               </div>
             );
           })}
-          {d.goals.length > 2 && <button className="link" onClick={() => go('metas')}>Ver las {d.goals.length} metas →</button>}
+          {d.goals.length > 2 && <button className="link" onClick={() => go('metas')}>Ver las {d.goals.length} metas <IconChevronRight size={15} className="icon-inline-sm" /></button>}
+        </div>
+      ) : (
+        <div className="rise" style={{ '--d': '320ms' }}>
+          <div className="card">
+            <strong>Crea tu primera meta</strong>
+            <p><small>Un viaje, un fondo de emergencia o lo que quieras: aparta poco a poco y la app te dice cuánto te falta.</small></p>
+            <button onClick={() => go('metas')}>Crear mi primera meta</button>
+          </div>
         </div>
       )}
 
@@ -172,7 +203,7 @@ function Home({ d, go }) {
         <h3 className="section-title">Por categoría este mes</h3>
         <div className="card">
           {(summary.by_category || []).map((c) => (
-            <div key={c.name} className="row between" style={{ padding: '6px 0' }}><span>{c.icon} {c.name}</span><strong>{centsToEur(c.total)}</strong></div>
+            <div key={c.name} className="row between" style={{ padding: '6px 0' }}><span className="cat-row"><CategoryIcon name={c.name} icon={c.icon} size={18} /> {c.name}</span><strong>{centsToEur(c.total)}</strong></div>
           ))}
           {(!summary.by_category || summary.by_category.length === 0) && <p>Aún no hay gastos este mes. Apunta el primero con el botón de arriba o con el asistente.</p>}
         </div>
@@ -223,14 +254,14 @@ function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
         <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrar">
           <option value="">Todos</option><option value="expense">Gastos</option><option value="income">Ingresos</option>
         </select>
-        <button onClick={() => { setEditing(null); setShowForm(!showForm); }}>+ Apuntar</button>
+        <button onClick={() => { setEditing(null); setShowForm(!showForm); }}>Apuntar gasto</button>
       </div>
       {showForm && <TxForm cats={d.cats} accounts={d.accounts} onSave={save} />}
       {editing && <TxForm cats={d.cats} accounts={d.accounts} initial={editing} onSave={save} />}
       <div className="card">
         {list.map((t) => (
           <div key={t.id} className="tx-row">
-            <span className="tx-icon" onClick={() => setEditing(t)}>{t.category_icon || '💰'}</span>
+            <span className="tx-icon" onClick={() => setEditing(t)}><CategoryIcon name={t.category_name} icon={t.category_icon} size={20} /></span>
             <span className="tx-main" onClick={() => setEditing(t)}>
               <strong>{t.concept}</strong>
               <small>{t.date} · {t.source === 'ia' ? 'IA' : t.source === 'recurrente' ? 'Recurrente' : 'Manual'}</small>
@@ -241,13 +272,13 @@ function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
             </span>
           </div>
         ))}
-        {list.length === 0 && <p>No hay movimientos en este mes.</p>}
+        {list.length === 0 && <p>No hay movimientos en este mes. Apunta el primero con el botón de arriba.</p>}
       </div>
       <h3 className="section-title">Presupuesto mensual</h3>
       <form className="card form" onSubmit={async (e) => { e.preventDefault(); try { await post('/api/budgets', { category_id: budgetCat || null, monthly_limit_cents: eurToCents(budgetLimit) }); setBudgetLimit(''); d.load(); } catch (err) { d.setError(err.message); } }}>
         <select value={budgetCat} onChange={(e) => setBudgetCat(e.target.value)} aria-label="Categoría del presupuesto">
           <option value="">Global (todo el mes)</option>
-          {d.cats.filter((c) => c.kind === 'expense').map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+          {d.cats.filter((c) => c.kind === 'expense').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <input inputMode="decimal" placeholder="Límite en €" value={budgetLimit} onChange={(e) => setBudgetLimit(e.target.value)} required />
         <button type="submit">Guardar presupuesto</button>
@@ -290,7 +321,7 @@ function ProposalCard({ proposal, d, onConfirm, onDiscard }) {
         {rows.filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}
       </dl>
       <div className="row">
-        <button onClick={onConfirm}>✔ Guardar</button>
+        <button onClick={onConfirm}><IconCheck size={17} className="icon-inline-sm" /> Guardar</button>
         <button className="secondary" onClick={onDiscard}>Descartar</button>
       </div>
     </div>
@@ -401,18 +432,18 @@ function Assistant({ d }) {
       if (proposal.kind === 'recurrente') await post('/api/recurring', proposal.data);
       if (proposal.kind === 'meta') await post('/api/goals', proposal.data);
       if (proposal.kind === 'aportacion') await post(`/api/goals/${proposal.goalId}/contribute`, proposal.data);
-      setProposal(null); setPhrase(''); setAnswer('Guardado. ✔'); setAnswerIsError(false); d.load();
+      setProposal(null); setPhrase(''); setAnswer('Guardado.'); setAnswerIsError(false); d.load();
     } catch (e) { setAnswer(e.message); setAnswerIsError(true); }
   }
   return (
     <div>
       <div className="assistant-input">
         <input placeholder='Ej. Me he gastado 12,50 en el súper' value={phrase} onChange={(e) => setPhrase(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask()} disabled={busy} />
-        <button className={`mic-btn${listening ? ' listening' : ''}`} onClick={listen} aria-label="Hablar" disabled={busy}>🎤</button>
+        <button className={`mic-btn${listening ? ' listening' : ''}`} onClick={listen} aria-label="Hablar" disabled={busy}><IconMic size={22} /></button>
         <button onClick={() => ask()} disabled={busy}>{busy ? '…' : 'Enviar'}</button>
       </div>
       {localMode && (
-        <p><small>{d.demo ? '👀 Modo demo: el asistente responde con los datos de ejemplo.' : 'Modo local: sin IA, responde con tus datos.'}{!hasKey && ' Pega tu clave en Más → Ajustes → IA para activar la IA.'}</small></p>
+        <p><small>{d.demo ? (<><IconEye size={14} className="icon-inline-sm" /> Modo demo: el asistente responde con los datos de ejemplo.</>) : 'Modo local: sin IA, responde con tus datos.'}{!hasKey && ' Pega tu clave en Más › Ajustes › IA para activar la IA.'}</small></p>
       )}
       {localMode && (
         <div className="chips-row">
@@ -421,7 +452,7 @@ function Assistant({ d }) {
           ))}
         </div>
       )}
-      {listening && <p className="listening-hint">🎙 Escuchando… habla ahora</p>}
+      {listening && <p className="listening-hint"><IconMic size={16} className="icon-inline-sm" /> Escuchando… habla ahora</p>}
       {busy && <p><small>{status || 'Pensando…'}</small></p>}
       {answer && <p className={`card answer${answerIsError ? ' error-text' : ''}`}>{answer}</p>}
       {proposal && <ProposalCard proposal={proposal} d={d} onConfirm={confirm} onDiscard={() => setProposal(null)} />}
@@ -452,7 +483,7 @@ function Goals({ d }) {
         const monthly = g.deadline ? (() => { const months = Math.max(1, (new Date(g.deadline) - new Date()) / (1000 * 60 * 60 * 24 * 30)); return Math.max(0, (Number(g.target_amount_cents) - Number(g.saved_cents)) / months); })() : null;
         return (
           <div key={g.id} className="card">
-            <div className="row between"><strong>🎯 {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)} ({pct}%)</span></div>
+            <div className="row between"><strong><IconTarget size={17} className="icon-inline-sm" /> {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)} ({pct}%)</span></div>
             <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
             {g.deadline && <small>Fecha límite: {g.deadline}{monthly !== null && ` · aparta ${centsToEur(Math.round(monthly))} al mes para llegar`}</small>}
             <div className="row" style={{ marginTop: 10 }}>
@@ -492,7 +523,7 @@ function Recurring({ d }) {
       {d.recurring.map((r) => (
         <div key={r.id} className="card">
           <div className="row between">
-            <span>🔁 {r.concept} · <strong>{centsToEur(r.amount_cents)}</strong> · {FREQ_LABEL[r.frequency] || r.frequency} · próximo: {r.next_run} · {r.active ? 'activo' : 'en pausa'}</span>
+            <span><IconRefresh size={15} className="icon-inline-sm" /> {r.concept} · <strong>{centsToEur(r.amount_cents)}</strong> · {FREQ_LABEL[r.frequency] || r.frequency} · próximo: {r.next_run} · {r.active ? 'activo' : 'en pausa'}</span>
             <span>
               <button className="small" onClick={async () => { await put(`/api/recurring/${r.id}`, { active: !r.active }); d.load(); }}>{r.active ? 'Pausar' : 'Reanudar'}</button>{' '}
               <button className="small" onClick={async () => { if (confirm(`¿Borrar "${r.concept}"?`)) { await del(`/api/recurring/${r.id}`); d.load(); } }}>Borrar</button>
@@ -511,14 +542,15 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
   const [key, setKey] = useState(getGeminiKey());
   const [showKey, setShowKey] = useState(false);
   const [msg, setMsg] = useState('');
+  const [msgIsError, setMsgIsError] = useState(false);
   const [testing, setTesting] = useState(false);
   const [lastTest, setLastTest] = useState(localStorage.getItem('cofre_gemini_test') || '');
   async function test() {
     if (testing) return;
     setTesting(true);
-    setMsg('Probando conexión…');
-    try { await testGeminiConnection(); const now = new Date().toLocaleString('es-ES'); localStorage.setItem('cofre_gemini_test', now); setLastTest(now); setMsg('✔ Conexión correcta.'); }
-    catch (e) { setMsg(`✘ ${e.message}`); }
+    setMsg('Probando conexión…'); setMsgIsError(false);
+    try { await testGeminiConnection(); const now = new Date().toLocaleString('es-ES'); localStorage.setItem('cofre_gemini_test', now); setLastTest(now); setMsg('Conexión correcta.'); setMsgIsError(false); }
+    catch (e) { setMsg(e.message); setMsgIsError(true); }
     finally { setTesting(false); }
   }
   function exportCsv() {
@@ -534,7 +566,7 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
         <h3>Tu cuenta</h3>
         {user.demo ? (
           <>
-            <p>👀 Estás en modo demo, con datos de ejemplo. Nada se guarda.</p>
+            <p>Estás en modo demo, con datos de ejemplo. Nada se guarda.</p>
             <div className="row">
               <button onClick={onCreateAccount}>Crear mi cuenta</button>
               <button className="secondary" onClick={onLogout}>Salir de la demo</button>
@@ -548,7 +580,7 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
         )}
       </div>
       <div className="card">
-        <h3>🤖 IA — Asistente Gemini</h3>
+        <h3><IconChat size={19} className="icon-inline" /> IA — Asistente Gemini</h3>
         <p><strong>Estado:</strong> {hasGeminiKey() ? 'activado en este dispositivo' : 'desactivado (la app funciona igual en modo manual)'}</p>
         {lastTest && <p><small>Última prueba correcta: {lastTest}</small></p>}
         <p><small>Tu clave se guarda solo en este dispositivo. No se sube a ningún servidor ni se comparte. Quien tenga acceso desbloqueado a este dispositivo podría verla: crea la clave solo para esta app y revócala en Google AI Studio si pierdes el dispositivo.</small></p>
@@ -557,11 +589,11 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
           <button className="secondary" onClick={() => setShowKey(!showKey)}>{showKey ? 'Ocultar' : 'Mostrar'}</button>
         </div>
         <div className="row">
-          <button onClick={() => { saveGeminiKey(key); setMsg('✔ Clave guardada solo en este dispositivo.'); d.load(); }}>Guardar en este dispositivo</button>
+          <button onClick={() => { saveGeminiKey(key); setMsg('Clave guardada solo en este dispositivo.'); setMsgIsError(false); d.load(); }}>Guardar en este dispositivo</button>
           <button className="secondary" onClick={test} disabled={testing}>{testing ? 'Probando…' : 'Probar conexión'}</button>
-          <button className="danger" onClick={() => { clearGeminiKey(); setKey(''); localStorage.removeItem('cofre_gemini_test'); setLastTest(''); setMsg('Clave borrada. Asistente desactivado.'); }}>Borrar clave</button>
+          <button className="danger" onClick={() => { clearGeminiKey(); setKey(''); localStorage.removeItem('cofre_gemini_test'); setLastTest(''); setMsg('Clave borrada. El asistente seguirá en modo local.'); setMsgIsError(false); }}>Borrar clave</button>
         </div>
-        {msg && <p>{msg}</p>}
+        {msg && <p className={msgIsError ? 'error-text' : ''}>{msg}</p>}
         <h4>Cómo crear la clave gratuita (5 pasos)</h4>
         <ol>
           <li>Entra en <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Google AI Studio</a> con tu cuenta de Google.</li>
@@ -582,17 +614,17 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
 
 function More({ go }) {
   const items = [
-    ['recurrentes', '🔁', 'Recurrentes', 'Alquiler, nómina, Netflix… y el detector de suscripciones'],
-    ['retos', '🏆', 'Retos y rachas', 'Ahorra cada semana y mantén la racha sin gasto innecesario'],
-    ['ajustes', '⚙️', 'Ajustes', 'Tu cuenta, la clave de Gemini y exportar tus datos'],
+    ['recurrentes', IconRefresh, 'Recurrentes', 'Alquiler, nómina, Netflix… y el detector de suscripciones'],
+    ['retos', IconTrophy, 'Retos y rachas', 'Ahorra cada semana y mantén la racha sin gasto innecesario'],
+    ['ajustes', IconSettings, 'Ajustes', 'Tu cuenta, la clave de Gemini y exportar tus datos'],
   ];
   return (
     <div className="card menu-list">
-      {items.map(([id, icon, title, desc]) => (
+      {items.map(([id, MenuIcon, title, desc]) => (
         <button key={id} className="menu-row" onClick={() => go(id)}>
-          <span className="menu-icon">{icon}</span>
+          <span className="menu-icon"><MenuIcon size={19} /></span>
           <span>{title}<small>{desc}</small></span>
-          <span className="chev">›</span>
+          <span className="chev"><IconChevronRight size={18} /></span>
         </button>
       ))}
     </div>
@@ -617,13 +649,19 @@ const TITLES = {
 };
 const SUBTITLES = {
   inicio: 'Tu dinero, de un vistazo.',
+  movimientos: 'Apunta gastos e ingresos y revisa el mes.',
+  metas: 'Ahorra poco a poco para lo que quieres.',
+  recurrentes: 'Tus pagos fijos y las suscripciones.',
+  retos: 'Pequeños retos para ahorrar sin darte cuenta.',
+  ajustes: 'Tu cuenta, tu clave y tus datos.',
+  mas: 'Todo lo demás, en un sitio.',
 };
 const NAV = [
-  ['inicio', 'Inicio', '🏠', false],
-  ['movimientos', 'Movimientos', '📋', false],
-  ['asistente', 'Asistente', '🤖', true],
-  ['metas', 'Metas', '🎯', false],
-  ['mas', 'Más', '•••', false],
+  ['inicio', 'Inicio', IconHome, false],
+  ['movimientos', 'Movimientos', IconList, false],
+  ['asistente', 'Asistente', IconChat, true],
+  ['metas', 'Metas', IconTarget, false],
+  ['mas', 'Más', null, false],
 ];
 
 export default function App() {
@@ -669,7 +707,7 @@ export default function App() {
       {gateOpen && (
         <div className="gate-overlay" onClick={() => setGateOpen(false)}>
           <div className="card gate-card" onClick={(e) => e.stopPropagation()}>
-            <h3>💾 Para guardar necesitas una cuenta</h3>
+            <h3><IconSave size={19} className="icon-inline" /> Para guardar necesitas una cuenta</h3>
             <p>Estás explorando la demo con datos de ejemplo. Crea tu cuenta gratis y tus datos serán tuyos de verdad.</p>
             <div className="row">
               <button onClick={() => { setGateOpen(false); leaveDemo('register'); }}>Crear cuenta gratis</button>
@@ -678,10 +716,10 @@ export default function App() {
           </div>
         </div>
       )}
-      <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>{user.demo ? <span className="demo-badge">👀 MODO DEMO</span> : <span>{user.email}</span>}</header>
+      <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>{user.demo ? <span className="demo-badge">MODO DEMO</span> : <span>{user.email}</span>}</header>
       {user.demo && (
         <div className="demo-bar" role="status">
-          <span>👀 <strong>MODO DEMO</strong> · datos de ejemplo, nada se guarda</span>
+          <span><IconEye size={16} className="icon-inline-sm" /> <strong>MODO DEMO</strong> · datos de ejemplo, nada se guarda</span>
           <span className="demo-bar-actions">
             <button className="gold" onClick={() => leaveDemo('register')}>Crear cuenta</button>
             <button className="secondary" onClick={() => leaveDemo('login')}>Salir</button>
@@ -702,9 +740,9 @@ export default function App() {
         {tab === 'mas' && <More go={go} />}
       </main>
       <nav className="tabbar">
-        {NAV.map(([id, label, icon, center]) => (
+        {NAV.map(([id, label, NavIcon, center]) => (
           <button key={id} className={`${activeNav === id ? 'active' : ''}${center ? ' center' : ''}`} onClick={() => setTab(id)}>
-            <span className="tab-icon">{icon}</span>{label}
+            <span className="tab-icon">{NavIcon ? <NavIcon size={center ? 26 : 22} /> : <span className="tab-dots" aria-hidden="true">•••</span>}</span>{label}
           </button>
         ))}
       </nav>
