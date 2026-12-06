@@ -143,8 +143,8 @@ export function RoundupSettings({ d }) {
   useEffect(() => { load(); }, [d.goals]);
   return (
     <div className="card">
-      <h3><IconCoin size={19} className="icon-inline" /> Regla del redondeo</h3>
-      <p><small>Cada gasto redondea al euro superior y la diferencia va sola a la meta que elijas. Ejemplo: gastas 12,50 € y 0,50 € van a tu meta.</small></p>
+      <h3><IconCoin size={19} className="icon-inline" /> Guarda el cambio <span className="badge">La más fácil</span></h3>
+      <p><small>La forma más fácil de ahorrar sin darte cuenta: cada gasto redondea al euro superior y lo que sobra va solo a tu cofre. Si gastas 2,70 €, 0,30 € van a tu cofre.</small></p>
       <form className="form" onSubmit={async (e) => { e.preventDefault(); await post('/api/roundup', { account_id: accountId || d.accounts[0]?.id, goal_id: goalId || d.goals[0]?.id }); load(); }}>
         <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Cuenta">
           {d.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -152,7 +152,7 @@ export function RoundupSettings({ d }) {
         <select value={goalId} onChange={(e) => setGoalId(e.target.value)} aria-label="Meta">
           {d.goals.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
-        <button type="submit" disabled={!d.goals.length}>Activar redondeo</button>
+        <button type="submit" disabled={!d.goals.length}>Activar Guarda el cambio</button>
       </form>
       {rules.map((r) => (
         <div key={r.id} className="row between">

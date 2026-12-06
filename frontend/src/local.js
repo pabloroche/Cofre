@@ -41,7 +41,8 @@ const CAT_KEYWORDS = [
 
 // Adivina la categoria por el nombre literal o por palabras clave
 // (Mercadona -> Supermercado, Netflix -> Suscripciones...).
-function guessCategory(text, cats) {
+// Exportada para que el formulario de gasto la sugiera al escribir.
+export function guessCategory(text, cats) {
   const q = norm(text);
   for (const c of cats || []) {
     if (q.includes(norm(c.name))) return c;

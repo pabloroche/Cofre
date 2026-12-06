@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api, get, post, put, del, eurToCents, centsToEur } from './api.js';
 import { getGeminiKey, saveGeminiKey, clearGeminiKey, hasGeminiKey, testGeminiConnection, parsePhrase } from './gemini.js';
 import { isDemo, enterDemo, exitDemo, DEMO_USER } from './demo.js';
-import { parseLocalPhrase, availableToSpend } from './local.js';
+import { parseLocalPhrase, availableToSpend, guessCategory } from './local.js';
+import Onboarding from './onboarding.jsx';
 import { TicketUpload, Subscriptions, SubscriptionAlerts, RoundupSettings, Challenges, AffordabilityBox, ForecastAndAlerts, CsvImport, SharedGoal } from './star.jsx';
 import {
   IconHome, IconList, IconChat, IconTarget, IconPlus, IconCamera, IconMic, IconCheck,
@@ -44,6 +45,9 @@ function Auth({ onLogin, onDemo, initialMode = 'login' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState(initialMode);
+  // Primera pantalla: la demo como puerta principal (valor antes que
+  // registro). El formulario aparece al pulsar "Ya tengo cuenta".
+  const [view, setView] = useState(initialMode === 'login' ? 'choice' : initialMode);
   const [error, setError] = useState('');
   async function submit(e) {
     e.preventDefault();
@@ -51,9 +55,10 @@ function Auth({ onLogin, onDemo, initialMode = 'login' }) {
     try {
       const d = await post(`/api/auth/${mode}`, { email, password });
       localStorage.setItem('cofre_token', d.token);
-      onLogin(d.user);
+      onLogin(d.user, { isNew: mode === 'register' });
     } catch (err) { setError(err.message); }
   }
+  function pickMode(next) { setMode(next); setView(next); setError(''); }
   return (
     <div className="auth">
       <div className="auth-hero">
@@ -61,20 +66,31 @@ function Auth({ onLogin, onDemo, initialMode = 'login' }) {
         <h1>Cofre</h1>
         <p>Tu dinero, tus metas y tus gastos. Sin complicaciones.</p>
       </div>
-      <div className="card">
-        <form onSubmit={submit}>
-          <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <input type="password" placeholder="Contraseña (min. 6 caracteres)" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          {error && <p className="error">{error}</p>}
-          <button type="submit">{mode === 'login' ? 'Entrar' : 'Crear mi cuenta'}</button>
-        </form>
-        <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-          {mode === 'login' ? '¿No tienes cuenta? Crear una' : '¿Ya tienes cuenta? Entrar'}
-        </button>
-        <button className="demo-cta" onClick={onDemo}><IconEye size={18} className="icon-inline-sm" /> Probar sin cuenta — ver la demo</button>
-        <p><small>Explora la app con datos de ejemplo. Nada se guarda hasta que crees tu cuenta.</small></p>
-        <p><small>Tu clave de Gemini, si la usas, vive solo en tu dispositivo.</small></p>
-      </div>
+      {view === 'choice' ? (
+        <div className="card auth-choice">
+          <button className="demo-cta primary-big" onClick={onDemo}><IconEye size={20} className="icon-inline-sm" /> Probar sin cuenta</button>
+          <p>Explora la app con datos de ejemplo. Nada se guarda hasta que crees tu cuenta.</p>
+          <button className="secondary" onClick={() => pickMode('login')}>Ya tengo cuenta</button>
+          <p><small>Tus datos están cifrados. Puedes borrarlos cuando quieras.</small></p>
+        </div>
+      ) : (
+        <div className="card">
+          <button className="link" onClick={() => setView('choice')}>‹ Volver</button>
+          <form onSubmit={submit}>
+            <label className="field-label" htmlFor="auth-email">Tu correo</label>
+            <input id="auth-email" type="email" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+            <label className="field-label" htmlFor="auth-password">Tu contraseña</label>
+            <input id="auth-password" type="password" placeholder="Mínimo 6 caracteres" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            {error && <p className="error">{error}</p>}
+            <button type="submit">{mode === 'login' ? 'Entrar' : 'Crear mi cuenta'}</button>
+          </form>
+          <button className="link" onClick={() => pickMode(mode === 'login' ? 'register' : 'login')}>
+            {mode === 'login' ? '¿No tienes cuenta? Crear una' : '¿Ya tienes cuenta? Entrar'}
+          </button>
+          <p><small>Tus datos están cifrados. Puedes borrarlos cuando quieras.</small></p>
+          <button className="link" onClick={onDemo}><IconEye size={15} className="icon-inline-sm" /> O prueba sin cuenta</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -90,37 +106,78 @@ function TxForm({ cats, accounts, onSave, initial }) {
   // llevan valores por defecto y se abren con "Más detalles". Al editar
   // se ven todos los campos desde el principio.
   const [showMore, setShowMore] = useState(Boolean(initial));
+  // La categoría se adivina sola al escribir el concepto (Mercadona ->
+  // Supermercado). Si el usuario la cambia a mano, se respeta su elección.
+  const [catAuto, setCatAuto] = useState(!initial);
+  function guessFor(value, kind) {
+    const g = guessCategory(value, cats.filter((c) => c.kind === kind));
+    if (g) setCategoryId(g.id);
+  }
+  function onConceptChange(value) {
+    setConcept(value);
+    if (catAuto && !initial) guessFor(value, type);
+  }
+  function pickType(next) {
+    setType(next);
+    if (catAuto && !initial && concept.trim()) guessFor(concept, next);
+  }
+  const catName = cats.find((c) => c.id === categoryId)?.name || '';
   return (
     <form className="card form" onSubmit={(e) => { e.preventDefault(); onSave({ type, amount_cents: eurToCents(amount), concept, category_id: categoryId || null, account_id: accountId || null, date }); }}>
       <div className="segmented">
-        <button type="button" className={type === 'expense' ? 'active' : ''} onClick={() => setType('expense')}>Gasto</button>
-        <button type="button" className={type === 'income' ? 'active' : ''} onClick={() => setType('income')}>Ingreso</button>
+        <button type="button" className={type === 'expense' ? 'active' : ''} onClick={() => pickType('expense')}>Gasto</button>
+        <button type="button" className={type === 'income' ? 'active' : ''} onClick={() => pickType('income')}>Ingreso</button>
       </div>
-      <input inputMode="decimal" placeholder="Importe en € (ej. 12,50)" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus={!initial} />
-      <input placeholder="Concepto (ej. Supermercado)" value={concept} onChange={(e) => setConcept(e.target.value)} required />
+      <div>
+        <label className="field-label" htmlFor="tx-amount">¿Cuánto?</label>
+        <input id="tx-amount" inputMode="decimal" placeholder="0,00 €" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus={!initial} />
+      </div>
+      {!initial && (
+        <div className="amount-chips" role="group" aria-label="Cantidades rápidas">
+          {[5, 10, 20, 50].map((v) => (
+            <button key={v} type="button" onClick={() => setAmount(String(v))}>{v} €</button>
+          ))}
+        </div>
+      )}
+      <div>
+        <label className="field-label" htmlFor="tx-concept">¿En qué?</label>
+        <input id="tx-concept" placeholder="Ej. Supermercado, café, gasolina" value={concept} onChange={(e) => onConceptChange(e.target.value)} required />
+      </div>
+      {!showMore && catName && (
+        <button type="button" className="link cat-chip" onClick={() => setShowMore(true)}>
+          <CategoryIcon name={catName} size={16} className="icon-inline-sm" /> {catName} · cambiar
+        </button>
+      )}
       {!showMore ? (
         <button type="button" className="link details-toggle" onClick={() => setShowMore(true)}>
           Más detalles: categoría, cuenta y fecha <IconChevronDown size={15} className="icon-inline-sm" />
         </button>
       ) : (
         <>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Categoría">
+          <label className="field-label" htmlFor="tx-category">Categoría</label>
+          <select id="tx-category" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setCatAuto(false); }}>
             <option value="">Sin categoría</option>
             {cats.filter((c) => c.kind === type).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <select value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Cuenta">
+          <label className="field-label" htmlFor="tx-account">Cuenta</label>
+          <select id="tx-account" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <label className="field-label" htmlFor="tx-date">Fecha</label>
+          <input id="tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </>
       )}
-      <button type="submit">{initial ? 'Guardar cambios' : 'Apuntar gasto'}</button>
+      <button type="submit">{initial ? 'Guardar cambios' : 'Guardar gasto'}</button>
     </form>
   );
 }
 
 function Home({ d, go }) {
   const { summary } = d;
+  const [hideChecklist, setHideChecklist] = useState(() => { try { return localStorage.getItem('cofre_checklist_hidden') === '1'; } catch { return false; } });
+  const [roundupOn, setRoundupOn] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  useEffect(() => { get('/api/roundup').then((r) => setRoundupOn((r || []).some((x) => x.active))).catch(() => {}); }, []);
   if (!summary) return <p>Cargando…</p>;
   const months = {};
   (summary.history || []).forEach((h) => { months[h.month] = months[h.month] || { income: 0, expense: 0 }; months[h.month][h.type] = Number(h.total); });
@@ -128,21 +185,33 @@ function Home({ d, go }) {
   const max = Math.max(1, ...keys.map((k) => months[k].expense));
   const day = new Date().getDate();
   const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
-  const daily = summary.expense_cents / Math.max(1, day);
-  // Lo primero es lo que puedes gastar, no el saldo total: el total
-  // engaña porque incluye el dinero apartado en metas y los fijos.
+  const daysLeft = daysInMonth - day + 1;
+  // Lo primero es lo que te queda para gastar, no el saldo total: el
+  // total engaña porque incluye el dinero apartado en metas y los fijos.
   const avail = availableToSpend(d);
+  const txs = (d.txs || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const lastTxs = txs.slice(0, 5);
+  // Lista "Empieza aquí": 4 pasos opcionales, con tick al completarse.
+  // Desaparece al terminar o al pulsar "Ocultar".
+  const usedAssistant = (() => { try { return localStorage.getItem('cofre_assistant_used') === '1'; } catch { return false; } })();
+  const steps = [
+    { key: 'gasto', done: txs.length > 0, label: 'Apunta tu primer gasto', hint: 'Tarda 10 segundos', go: () => go('movimientos', { openForm: true }) },
+    { key: 'cofre', done: (d.goals || []).length > 0, label: 'Crea tu primer cofre', hint: 'Un sobre para una meta', go: () => go('metas') },
+    { key: 'cambio', done: roundupOn, label: 'Activa Guarda el cambio', hint: 'Cada compra redondea y lo que sobra va a tu cofre', go: () => go('metas') },
+    { key: 'asistente', done: usedAssistant, label: 'Prueba el asistente', hint: 'Escribe "Café 2,50 €"', go: () => go('asistente') },
+  ];
+  const doneCount = steps.filter((s) => s.done).length;
+  const showChecklist = !hideChecklist && doneCount < steps.length;
   return (
     <div>
       <div className="hero rise" style={{ '--d': '0ms' }}>
-        <span className="hero-label">Disponible para gastar</span>
+        <span className="hero-label">Te queda para gastar</span>
         <strong>{centsToEur(avail.available)}</strong>
+        <small>Saldo total: {centsToEur(summary.balance_cents)} · Te quedan {daysLeft} {daysLeft === 1 ? 'día' : 'días'} de mes</small>
         <div className="hero-chips">
-          <span className="chip"><IconTrendingUp size={14} className="icon-inline-sm" /> Ingresos: {centsToEur(summary.income_cents)}</span>
-          <span className="chip"><IconTrendingDown size={14} className="icon-inline-sm" /> Gastos: {centsToEur(summary.expense_cents)}</span>
+          <span className="chip"><IconTrendingUp size={14} className="icon-inline-sm" /> Este mes: +{centsToEur(summary.income_cents)}</span>
+          <span className="chip"><IconTrendingDown size={14} className="icon-inline-sm" /> −{centsToEur(summary.expense_cents)}</span>
         </div>
-        <small>Saldo total: {centsToEur(summary.balance_cents)} · Fijos del mes: {centsToEur(avail.fixed)} · Metas: {centsToEur(Math.round(avail.goalsMonthly))} / mes</small>
-        <small>Ritmo: {centsToEur(Math.round(daily))} / día · Proyección a fin de mes: {centsToEur(Math.round(daily * daysInMonth))} de gasto</small>
       </div>
 
       <div className="quick-actions rise" style={{ '--d': '70ms' }}>
@@ -159,68 +228,113 @@ function Home({ d, go }) {
         </div>
       </div>
 
-      <div className="rise" style={{ '--d': '140ms' }}><ForecastAndAlerts d={d} /></div>
-      <div className="rise" style={{ '--d': '200ms' }}><AffordabilityBox d={d} /></div>
-      <div className="rise" style={{ '--d': '260ms' }}><SubscriptionAlerts d={d} onOpen={() => go('recurrentes')} /></div>
-
-      {d.goals.length > 0 ? (
-        <div className="rise" style={{ '--d': '320ms' }}>
-          <h3 className="section-title">Tus metas</h3>
-          {d.goals.slice(0, 2).map((g) => {
-            const pct = Math.min(100, Math.round((Number(g.saved_cents) / Number(g.target_amount_cents)) * 100));
-            return (
-              <div key={g.id} className="card" onClick={() => go('metas')} style={{ cursor: 'pointer' }}>
-                <div className="row between"><strong><IconTarget size={17} className="icon-inline-sm" /> {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)}</span></div>
-                <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
-                <small>{pct}% conseguido</small>
-              </div>
-            );
-          })}
-          {d.goals.length > 2 && <button className="link" onClick={() => go('metas')}>Ver las {d.goals.length} metas <IconChevronRight size={15} className="icon-inline-sm" /></button>}
-        </div>
-      ) : (
-        <div className="rise" style={{ '--d': '320ms' }}>
-          <div className="card">
-            <strong>Crea tu primera meta</strong>
-            <p><small>Un viaje, un fondo de emergencia o lo que quieras: aparta poco a poco y la app te dice cuánto te falta.</small></p>
-            <button onClick={() => go('metas')}>Crear mi primera meta</button>
-          </div>
+      {showChecklist && (
+        <div className="card rise" style={{ '--d': '140ms' }}>
+          <div className="row between"><strong>Empieza aquí</strong><span>{doneCount} de 4</span></div>
+          <div className="progress"><div style={{ width: `${doneCount * 25}%` }} /></div>
+          {steps.map((s, i) => (
+            <button key={s.key} className="check-row" onClick={s.go}>
+              <span className={`check-dot${s.done ? ' done' : ''}`}>{s.done ? <IconCheck size={15} /> : i + 1}</span>
+              <span>{s.label}<small>{s.hint}</small></span>
+              <IconChevronRight size={18} className="chev" />
+            </button>
+          ))}
+          <button className="link" onClick={() => { try { localStorage.setItem('cofre_checklist_hidden', '1'); } catch { /* sin almacenamiento */ } setHideChecklist(true); }}>Ocultar</button>
         </div>
       )}
 
-      <div className="rise" style={{ '--d': '380ms' }}>
-        <h3 className="section-title">Últimos 6 meses · gastos</h3>
-        <div className="chart">
-          {keys.map((k, i) => (
-            <div key={k} className="bar-col">
-              <div className={`bar${k === MONTH ? ' gold' : ''}`} style={{ height: `${Math.max(4, (months[k].expense / max) * 100)}px`, animationDelay: `${i * 70}ms` }} title={centsToEur(months[k].expense)} />
-              <small>{k.slice(5)}</small>
-            </div>
-          ))}
+      {txs.length === 0 ? (
+        <div className="card rise" style={{ '--d': '200ms' }}>
+          <h3>Aún no hay gastos</h3>
+          <p>Apunta tu primer gasto y aquí verás cuánto te queda para gastar este mes.</p>
+          <button className="primary-big" onClick={() => go('movimientos', { openForm: true })}>Apuntar mi primer gasto</button>
+          <p><small>Ejemplo: Café — 2,50 € — Hoy</small></p>
         </div>
-      </div>
-      <div className="rise" style={{ '--d': '440ms' }}>
-        <h3 className="section-title">Por categoría este mes</h3>
-        <div className="card">
-          {(summary.by_category || []).map((c) => (
-            <div key={c.name} className="row between" style={{ padding: '6px 0' }}><span className="cat-row"><CategoryIcon name={c.name} icon={c.icon} size={18} /> {c.name}</span><strong>{centsToEur(c.total)}</strong></div>
-          ))}
-          {(!summary.by_category || summary.by_category.length === 0) && <p>Aún no hay gastos este mes. Apunta el primero con el botón de arriba o con el asistente.</p>}
+      ) : (
+        <div className="rise" style={{ '--d': '200ms' }}>
+          <h3 className="section-title">Últimos gastos</h3>
+          <div className="card">
+            {lastTxs.map((t) => (
+              <div key={t.id} className="tx-row" onClick={() => go('movimientos')}>
+                <span className="tx-icon"><CategoryIcon name={t.category_name} icon={t.category_icon} size={20} /></span>
+                <span className="tx-main"><strong>{t.concept}</strong><small>{t.date}</small></span>
+                <span className="tx-amount"><strong className={t.type === 'expense' ? 'red' : 'green'}>{t.type === 'expense' ? '−' : '+'}{centsToEur(t.amount_cents)}</strong></span>
+              </div>
+            ))}
+          </div>
+          <button className="link" onClick={() => go('movimientos')}>Ver todos los gastos <IconChevronRight size={15} className="icon-inline-sm" /></button>
         </div>
-      </div>
-      <div className="rise" style={{ '--d': '500ms' }}>
-        <h3 className="section-title">Presupuestos</h3>
-        {d.budgets.map((b) => {
-          const pct = Math.round((Number(b.spent_cents) / Number(b.monthly_limit_cents)) * 100);
-          return (
-            <div key={b.id} className="card">
-              <div className="row between"><span>{b.category_name || 'Global'}</span><span>{centsToEur(b.spent_cents)} / {centsToEur(b.monthly_limit_cents)} ({pct}%)</span></div>
-              <div className="progress"><div style={{ width: `${Math.min(100, pct)}%`, background: pct >= 100 ? '#ff3b30' : pct >= 80 ? '#ff9500' : '#34c759' }} /></div>
+      )}
+
+      <button className="disclosure-btn rise" style={{ '--d': '260ms' }} onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
+        {showMore ? 'Ver menos de este mes' : 'Ver más de este mes'} <IconChevronDown size={16} className={showMore ? 'chev-up' : ''} />
+      </button>
+      {showMore && (
+        <div>
+          <div className="rise"><ForecastAndAlerts d={d} /></div>
+          <div className="rise"><AffordabilityBox d={d} /></div>
+          <div className="rise"><SubscriptionAlerts d={d} onOpen={() => go('recurrentes')} /></div>
+
+          {d.goals.length > 0 ? (
+            <div className="rise">
+              <h3 className="section-title">Tus metas</h3>
+              {d.goals.slice(0, 2).map((g) => {
+                const pct = Math.min(100, Math.round((Number(g.saved_cents) / Number(g.target_amount_cents)) * 100));
+                return (
+                  <div key={g.id} className="card" onClick={() => go('metas')} style={{ cursor: 'pointer' }}>
+                    <div className="row between"><strong><IconTarget size={17} className="icon-inline-sm" /> {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)}</span></div>
+                    <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
+                    <small>{pct}% conseguido</small>
+                  </div>
+                );
+              })}
+              {d.goals.length > 2 && <button className="link" onClick={() => go('metas')}>Ver las {d.goals.length} metas <IconChevronRight size={15} className="icon-inline-sm" /></button>}
             </div>
-          );
-        })}
-        {d.budgets.length === 0 && <p><small>Sin presupuestos. Crea uno en Movimientos.</small></p>}
-      </div>
+          ) : (
+            <div className="rise">
+              <div className="card">
+                <strong>Crea tu primera meta</strong>
+                <p><small>Un viaje, un fondo de emergencia o lo que quieras: aparta poco a poco y la app te dice cuánto te falta.</small></p>
+                <button onClick={() => go('metas')}>Crear mi primera meta</button>
+              </div>
+            </div>
+          )}
+
+          <div className="rise">
+            <h3 className="section-title">Últimos 6 meses · gastos</h3>
+            <div className="chart">
+              {keys.map((k, i) => (
+                <div key={k} className="bar-col">
+                  <div className={`bar${k === MONTH ? ' gold' : ''}`} style={{ height: `${Math.max(4, (months[k].expense / max) * 100)}px`, animationDelay: `${i * 70}ms` }} title={centsToEur(months[k].expense)} />
+                  <small>{k.slice(5)}</small>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="rise">
+            <h3 className="section-title">Por categoría este mes</h3>
+            <div className="card">
+              {(summary.by_category || []).map((c) => (
+                <div key={c.name} className="row between" style={{ padding: '6px 0' }}><span className="cat-row"><CategoryIcon name={c.name} icon={c.icon} size={18} /> {c.name}</span><strong>{centsToEur(c.total)}</strong></div>
+              ))}
+              {(!summary.by_category || summary.by_category.length === 0) && <p>Aún no hay gastos este mes. Apunta el primero con el botón de arriba o con el asistente.</p>}
+            </div>
+          </div>
+          <div className="rise">
+            <h3 className="section-title">Límites de este mes</h3>
+            {d.budgets.map((b) => {
+              const pct = Math.round((Number(b.spent_cents) / Number(b.monthly_limit_cents)) * 100);
+              return (
+                <div key={b.id} className="card">
+                  <div className="row between"><span>{b.category_name || 'Global'}</span><span>{centsToEur(b.spent_cents)} / {centsToEur(b.monthly_limit_cents)} ({pct}%)</span></div>
+                  <div className="progress"><div style={{ width: `${Math.min(100, pct)}%`, background: pct >= 100 ? '#ff3b30' : pct >= 80 ? '#ff9500' : '#34c759' }} /></div>
+                </div>
+              );
+            })}
+            {d.budgets.length === 0 && <p><small>Sin límites. Crea uno en Gastos.</small></p>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -231,6 +345,9 @@ function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
   const [filter, setFilter] = useState('');
   const [budgetCat, setBudgetCat] = useState('');
   const [budgetLimit, setBudgetLimit] = useState('');
+  const [savedNote, setSavedNote] = useState('');
+  const [formKey, setFormKey] = useState(0);
+  const [split, setSplit] = useState(null);
   const list = d.txs.filter((t) => !filter || t.type === filter);
   useEffect(() => { if (openForm) { setShowForm(true); onFormOpened(); } }, [openForm]);
   useEffect(() => {
@@ -242,22 +359,35 @@ function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
   }, [scrollTo]);
   async function save(data) {
     try {
-      if (editing) await put(`/api/transactions/${editing.id}`, data);
-      else await post('/api/transactions', data);
-      setEditing(null); setShowForm(false); d.load();
+      if (editing) {
+        await put(`/api/transactions/${editing.id}`, data);
+        setEditing(null); setShowForm(false);
+      } else {
+        await post('/api/transactions', data);
+        // El formulario se queda abierto y limpio para el siguiente gasto,
+        // con la confirmación visible: apuntar un gasto tarda segundos.
+        setSavedNote(`Guardado: ${data.concept}, ${centsToEur(data.amount_cents)}.`);
+        setFormKey((k) => k + 1);
+        if (data.type === 'income' && (d.goals || []).length > 0) {
+          setSplit({ amount_cents: data.amount_cents, concept: data.concept });
+        }
+      }
+      d.load();
     } catch (e) { d.setError(e.message); }
   }
   return (
     <div>
       <div className="row">
-        <input type="month" value={d.month} onChange={(e) => d.setMonth(e.target.value)} />
+        <input type="month" value={d.month} onChange={(e) => d.setMonth(e.target.value)} aria-label="Mes" />
         <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrar">
           <option value="">Todos</option><option value="expense">Gastos</option><option value="income">Ingresos</option>
         </select>
-        <button onClick={() => { setEditing(null); setShowForm(!showForm); }}>Apuntar gasto</button>
+        <button onClick={() => { setEditing(null); setShowForm(!showForm); setSavedNote(''); }}>Apuntar gasto</button>
       </div>
-      {showForm && <TxForm cats={d.cats} accounts={d.accounts} onSave={save} />}
+      {showForm && <TxForm key={formKey} cats={d.cats} accounts={d.accounts} onSave={save} />}
+      {savedNote && <p className="saved-note"><IconCheck size={16} className="icon-inline-sm" /> {savedNote}</p>}
       {editing && <TxForm cats={d.cats} accounts={d.accounts} initial={editing} onSave={save} />}
+      {split && <SplitIncome d={d} split={split} onClose={() => setSplit(null)} />}
       <div className="card">
         {list.map((t) => (
           <div key={t.id} className="tx-row">
@@ -268,23 +398,61 @@ function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
             </span>
             <span className="tx-amount">
               <strong className={t.type === 'expense' ? 'red' : 'green'}>{t.type === 'expense' ? '−' : '+'}{centsToEur(t.amount_cents)}</strong>
-              <button className="small" onClick={async () => { if (confirm('¿Borrar este movimiento?')) { await del(`/api/transactions/${t.id}`); d.load(); } }}>Borrar</button>
+              <button className="small" onClick={async () => { if (await d.confirmDlg('¿Borrar este movimiento?')) { await del(`/api/transactions/${t.id}`); d.load(); } }}>Borrar</button>
             </span>
           </div>
         ))}
-        {list.length === 0 && <p>No hay movimientos en este mes. Apunta el primero con el botón de arriba.</p>}
+        {list.length === 0 && <p>No hay gastos ni ingresos en este mes. Apunta el primero con el botón de arriba: tarda 10 segundos.</p>}
       </div>
-      <h3 className="section-title">Presupuesto mensual</h3>
+      <h3 className="section-title">Límite para este mes</h3>
       <form className="card form" onSubmit={async (e) => { e.preventDefault(); try { await post('/api/budgets', { category_id: budgetCat || null, monthly_limit_cents: eurToCents(budgetLimit) }); setBudgetLimit(''); d.load(); } catch (err) { d.setError(err.message); } }}>
-        <select value={budgetCat} onChange={(e) => setBudgetCat(e.target.value)} aria-label="Categoría del presupuesto">
-          <option value="">Global (todo el mes)</option>
+        <label className="field-label" htmlFor="budget-cat">¿Para qué pones el límite?</label>
+        <select id="budget-cat" value={budgetCat} onChange={(e) => setBudgetCat(e.target.value)}>
+          <option value="">Todo el mes</option>
           {d.cats.filter((c) => c.kind === 'expense').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <input inputMode="decimal" placeholder="Límite en €" value={budgetLimit} onChange={(e) => setBudgetLimit(e.target.value)} required />
-        <button type="submit">Guardar presupuesto</button>
+        <label className="field-label" htmlFor="budget-limit">¿Cuánto como máximo?</label>
+        <input id="budget-limit" inputMode="decimal" placeholder="Límite en €" value={budgetLimit} onChange={(e) => setBudgetLimit(e.target.value)} required />
+        <button type="submit">Guardar límite</button>
       </form>
       <div id="ticket"><TicketUpload d={d} /></div>
       <CsvImport d={d} />
+    </div>
+  );
+}
+
+// Al guardar un ingreso, ofrecer repartirlo entre los cofres en una sola
+// pantalla (patrón Salary Sorter de Monzo, sin ser un banco).
+function SplitIncome({ d, split, onClose }) {
+  const [amounts, setAmounts] = useState({});
+  const total = Object.values(amounts).reduce((s, v) => s + eurToCents(v || '0'), 0);
+  const rest = split.amount_cents - total;
+  async function doSplit() {
+    for (const g of d.goals) {
+      const c = eurToCents(amounts[g.id] || '0');
+      if (c > 0) await post(`/api/goals/${g.id}/contribute`, { amount_cents: c });
+    }
+    d.load();
+    onClose();
+  }
+  return (
+    <div className="gate-overlay" onClick={onClose}>
+      <div className="card gate-card" onClick={(e) => e.stopPropagation()}>
+        <h3>¿Repartimos estos {centsToEur(split.amount_cents)}?</h3>
+        <p><small>Acabas de ingresar {split.concept}. Mete una parte en tus cofres y el resto se queda para gastar.</small></p>
+        {d.goals.map((g) => (
+          <div key={g.id} className="row between" style={{ margin: '10px 0' }}>
+            <span>{g.name} <small>({centsToEur(g.saved_cents)} de {centsToEur(g.target_amount_cents)})</small></span>
+            <input inputMode="decimal" placeholder="0,00 €" value={amounts[g.id] || ''} onChange={(e) => setAmounts({ ...amounts, [g.id]: e.target.value })} style={{ maxWidth: 120 }} aria-label={`Aportar a ${g.name}`} />
+          </div>
+        ))}
+        <p><strong>Se queda para gastar: {centsToEur(Math.max(0, rest))}</strong></p>
+        {rest < 0 && <p className="error">Te pasas {centsToEur(-rest)} de lo ingresado.</p>}
+        <div className="row">
+          <button onClick={doSplit} disabled={rest < 0}>Repartir</button>
+          <button className="secondary" onClick={onClose}>Ahora no</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -417,6 +585,8 @@ function Assistant({ d }) {
       } else {
         setAnswer('No lo he entendido. Prueba con: "Me he gastado 12,50 en el súper" o "¿Qué gastos he hecho este mes?"');
       }
+      // El asistente se ha usado: la lista "Empieza aquí" lo marca.
+      try { localStorage.setItem('cofre_assistant_used', '1'); } catch { /* sin almacenamiento */ }
     } catch (e) {
       // El error (503, timeout, sin clave...) siempre llega aquí y el
       // spinner se limpia en finally: nunca se queda cargando.
@@ -468,14 +638,28 @@ function Goals({ d }) {
   const [deadline, setDeadline] = useState('');
   const [amounts, setAmounts] = useState({});
   const [contributor, setContributor] = useState('');
+  const [showMore, setShowMore] = useState(false);
   return (
     <div>
       <form className="card form" onSubmit={async (e) => { e.preventDefault(); try { await post('/api/goals', { name, target_amount_cents: eurToCents(target), deadline: deadline || null }); setName(''); setTarget(''); setDeadline(''); d.load(); } catch (err) { d.setError(err.message); } }}>
         <h3>Nueva meta de ahorro</h3>
-        <input placeholder="Nombre (ej. Viaje a Roma)" value={name} onChange={(e) => setName(e.target.value)} required />
-        <input inputMode="decimal" placeholder="Objetivo en € (ej. 600)" value={target} onChange={(e) => setTarget(e.target.value)} required />
-        <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-        <input placeholder="Tu nombre (para cofres compartidos)" value={contributor} onChange={(e) => setContributor(e.target.value)} />
+        <p><small>Un sobre para una meta: Vacaciones, Coche, Colchón de emergencias.</small></p>
+        <label className="field-label" htmlFor="goal-name">¿Para qué quieres ahorrar?</label>
+        <input id="goal-name" placeholder="Nombre (ej. Viaje a Roma)" value={name} onChange={(e) => setName(e.target.value)} required />
+        <label className="field-label" htmlFor="goal-target">¿Cuánto quieres ahorrar?</label>
+        <input id="goal-target" inputMode="decimal" placeholder="Objetivo en € (ej. 600)" value={target} onChange={(e) => setTarget(e.target.value)} required />
+        {!showMore ? (
+          <button type="button" className="link details-toggle" onClick={() => setShowMore(true)}>
+            Más detalles: fecha límite y cofre compartido <IconChevronDown size={15} className="icon-inline-sm" />
+          </button>
+        ) : (
+          <>
+            <label className="field-label" htmlFor="goal-deadline">¿Para cuándo? (opcional)</label>
+            <input id="goal-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            <label className="field-label" htmlFor="goal-contributor">Tu nombre (para cofres compartidos)</label>
+            <input id="goal-contributor" placeholder="Tu nombre" value={contributor} onChange={(e) => setContributor(e.target.value)} />
+          </>
+        )}
         <button type="submit">Crear meta</button>
       </form>
       {d.goals.map((g) => {
@@ -489,7 +673,7 @@ function Goals({ d }) {
             <div className="row" style={{ marginTop: 10 }}>
               <input inputMode="decimal" placeholder="Aportar €" value={amounts[g.id] || ''} onChange={(e) => setAmounts({ ...amounts, [g.id]: e.target.value })} />
               <button onClick={async () => { try { await post(`/api/goals/${g.id}/contribute`, { amount_cents: eurToCents(amounts[g.id]), contributor_name: contributor || undefined }); setAmounts({ ...amounts, [g.id]: '' }); d.load(); } catch (err) { d.setError(err.message); } }}>Aportar</button>
-              <button className="small" onClick={async () => { if (confirm(`¿Borrar la meta "${g.name}"?`)) { await del(`/api/goals/${g.id}`); d.load(); } }}>Borrar</button>
+              <button className="small" onClick={async () => { if (await d.confirmDlg(`¿Borrar la meta "${g.name}"?`)) { await del(`/api/goals/${g.id}`); d.load(); } }}>Borrar</button>
             </div>
             <SharedGoal d={d} goal={g} />
           </div>
@@ -507,18 +691,28 @@ function Recurring({ d }) {
   const [type, setType] = useState('expense');
   const [frequency, setFrequency] = useState('monthly');
   const [day, setDay] = useState('1');
+  const [showMore, setShowMore] = useState(false);
   return (
     <div>
       <form className="card form" onSubmit={async (e) => { e.preventDefault(); try { await post('/api/recurring', { concept, amount_cents: eurToCents(amount), type, frequency, day_of_month: Number(day), account_id: d.accounts[0]?.id || null }); setConcept(''); setAmount(''); d.load(); } catch (err) { d.setError(err.message); } }}>
-        <h3>Nuevo gasto / ingreso recurrente</h3>
-        <input placeholder="Concepto (ej. Netflix, Alquiler, Nómina)" value={concept} onChange={(e) => setConcept(e.target.value)} required />
-        <input inputMode="decimal" placeholder="Importe en €" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-        <div className="row">
-          <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Tipo"><option value="expense">Gasto</option><option value="income">Ingreso</option></select>
-          <select value={frequency} onChange={(e) => setFrequency(e.target.value)} aria-label="Frecuencia"><option value="monthly">Mensual</option><option value="weekly">Semanal</option><option value="daily">Diario</option><option value="yearly">Anual</option></select>
-          <input type="number" min="1" max="31" placeholder="Día" value={day} onChange={(e) => setDay(e.target.value)} />
-        </div>
-        <button type="submit">Crear recurrente</button>
+        <h3>Nuevo pago fijo</h3>
+        <p><small>Lo que se repite cada mes: alquiler, luz, Netflix, nómina. La app lo resta sola de lo que te queda para gastar.</small></p>
+        <label className="field-label" htmlFor="rec-concept">¿Qué es?</label>
+        <input id="rec-concept" placeholder="Nombre (ej. Netflix, Alquiler, Nómina)" value={concept} onChange={(e) => setConcept(e.target.value)} required />
+        <label className="field-label" htmlFor="rec-amount">¿Cuánto?</label>
+        <input id="rec-amount" inputMode="decimal" placeholder="Importe en €" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+        {!showMore ? (
+          <button type="button" className="link details-toggle" onClick={() => setShowMore(true)}>
+            Más detalles: tipo, frecuencia y día <IconChevronDown size={15} className="icon-inline-sm" />
+          </button>
+        ) : (
+          <div className="row">
+            <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Tipo"><option value="expense">Gasto</option><option value="income">Ingreso</option></select>
+            <select value={frequency} onChange={(e) => setFrequency(e.target.value)} aria-label="Frecuencia"><option value="monthly">Mensual</option><option value="weekly">Semanal</option><option value="daily">Diario</option><option value="yearly">Anual</option></select>
+            <input type="number" min="1" max="31" placeholder="Día" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Día del mes" />
+          </div>
+        )}
+        <button type="submit">Añadir pago fijo</button>
       </form>
       {d.recurring.map((r) => (
         <div key={r.id} className="card">
@@ -526,7 +720,7 @@ function Recurring({ d }) {
             <span><IconRefresh size={15} className="icon-inline-sm" /> {r.concept} · <strong>{centsToEur(r.amount_cents)}</strong> · {FREQ_LABEL[r.frequency] || r.frequency} · próximo: {r.next_run} · {r.active ? 'activo' : 'en pausa'}</span>
             <span>
               <button className="small" onClick={async () => { await put(`/api/recurring/${r.id}`, { active: !r.active }); d.load(); }}>{r.active ? 'Pausar' : 'Reanudar'}</button>{' '}
-              <button className="small" onClick={async () => { if (confirm(`¿Borrar "${r.concept}"?`)) { await del(`/api/recurring/${r.id}`); d.load(); } }}>Borrar</button>
+              <button className="small" onClick={async () => { if (await d.confirmDlg(`¿Borrar "${r.concept}"?`)) { await del(`/api/recurring/${r.id}`); d.load(); } }}>Borrar</button>
             </span>
           </div>
         </div>
@@ -545,6 +739,7 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
   const [msgIsError, setMsgIsError] = useState(false);
   const [testing, setTesting] = useState(false);
   const [lastTest, setLastTest] = useState(localStorage.getItem('cofre_gemini_test') || '');
+  const [showSteps, setShowSteps] = useState(false);
   async function test() {
     if (testing) return;
     setTesting(true);
@@ -583,7 +778,7 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
         <h3><IconChat size={19} className="icon-inline" /> IA — Asistente Gemini</h3>
         <p><strong>Estado:</strong> {hasGeminiKey() ? 'activado en este dispositivo' : 'desactivado (la app funciona igual en modo manual)'}</p>
         {lastTest && <p><small>Última prueba correcta: {lastTest}</small></p>}
-        <p><small>Tu clave se guarda solo en este dispositivo. No se sube a ningún servidor ni se comparte. Quien tenga acceso desbloqueado a este dispositivo podría verla: crea la clave solo para esta app y revócala en Google AI Studio si pierdes el dispositivo.</small></p>
+        <p><small>Tu clave se guarda solo en este dispositivo. No se sube a ningún servidor.</small></p>
         <div className="row">
           <input type={showKey ? 'text' : 'password'} placeholder="Pega aquí tu clave de Gemini" value={key} onChange={(e) => setKey(e.target.value)} />
           <button className="secondary" onClick={() => setShowKey(!showKey)}>{showKey ? 'Ocultar' : 'Mostrar'}</button>
@@ -594,15 +789,21 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
           <button className="danger" onClick={() => { clearGeminiKey(); setKey(''); localStorage.removeItem('cofre_gemini_test'); setLastTest(''); setMsg('Clave borrada. El asistente seguirá en modo local.'); setMsgIsError(false); }}>Borrar clave</button>
         </div>
         {msg && <p className={msgIsError ? 'error-text' : ''}>{msg}</p>}
-        <h4>Cómo crear la clave gratuita (5 pasos)</h4>
-        <ol>
-          <li>Entra en <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Google AI Studio</a> con tu cuenta de Google.</li>
-          <li>Abre el apartado de claves de API y crea una clave nueva.</li>
-          <li>Copia la clave generada.</li>
-          <li>Vuelve aquí, pégala en el campo y pulsa <strong>Probar conexión</strong>.</li>
-          <li>Si la prueba sale correcta, pulsa <strong>Guardar en este dispositivo</strong>. Listo.</li>
-        </ol>
-        <p><small>Si cambias de móvil o de navegador, vuelve a pegar tu clave en el nuevo dispositivo: tus datos te esperan en tu cuenta, pero la clave nunca viaja con ellos.</small></p>
+        <button type="button" className="link details-toggle" onClick={() => setShowSteps(!showSteps)} aria-expanded={showSteps}>
+          Cómo crear la clave gratuita (5 pasos) <IconChevronDown size={15} className={showSteps ? 'chev-up' : ''} />
+        </button>
+        {showSteps && (
+          <>
+            <ol>
+              <li>Entra en <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Google AI Studio</a> con tu cuenta de Google.</li>
+              <li>Abre el apartado de claves de API y crea una clave nueva.</li>
+              <li>Copia la clave generada.</li>
+              <li>Vuelve aquí, pégala en el campo y pulsa <strong>Probar conexión</strong>.</li>
+              <li>Si la prueba sale correcta, pulsa <strong>Guardar en este dispositivo</strong>. Listo.</li>
+            </ol>
+            <p><small>Si cambias de móvil o de navegador, vuelve a pegar tu clave en el nuevo dispositivo: tus datos te esperan en tu cuenta, pero la clave nunca viaja con ellos.</small></p>
+          </>
+        )}
       </div>
       <div className="card">
         <h3>Datos</h3>
@@ -614,7 +815,7 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
 
 function More({ go }) {
   const items = [
-    ['recurrentes', IconRefresh, 'Recurrentes', 'Alquiler, nómina, Netflix… y el detector de suscripciones'],
+    ['recurrentes', IconRefresh, 'Pagos fijos', 'Alquiler, nómina, Netflix… y el detector de suscripciones'],
     ['retos', IconTrophy, 'Retos y rachas', 'Ahorra cada semana y mantén la racha sin gasto innecesario'],
     ['ajustes', IconSettings, 'Ajustes', 'Tu cuenta, la clave de Gemini y exportar tus datos'],
   ];
@@ -627,6 +828,23 @@ function More({ go }) {
           <span className="chev"><IconChevronRight size={18} /></span>
         </button>
       ))}
+    </div>
+  );
+}
+
+// Diálogo de confirmación dentro de la app: sustituye a confirm() del
+// navegador, que no es accesible ni se puede estilar. Devuelve una
+// promesa: true si se acepta, false si se cancela.
+function ConfirmSheet({ message, onYes, onNo }) {
+  return (
+    <div className="gate-overlay" onClick={onNo}>
+      <div className="card gate-card" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true">
+        <h3>{message}</h3>
+        <div className="row">
+          <button className="danger" onClick={onYes}>Sí, borrar</button>
+          <button className="secondary" onClick={onNo}>Cancelar</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -644,8 +862,8 @@ function Splash({ onDone }) {
 }
 
 const TITLES = {
-  inicio: 'Inicio', movimientos: 'Movimientos', asistente: 'Asistente', metas: 'Metas',
-  recurrentes: 'Recurrentes', retos: 'Retos', ajustes: 'Ajustes', mas: 'Más',
+  inicio: 'Inicio', movimientos: 'Gastos', asistente: 'Asistente', metas: 'Metas',
+  recurrentes: 'Pagos fijos', retos: 'Retos', ajustes: 'Ajustes', mas: 'Más',
 };
 const SUBTITLES = {
   inicio: 'Tu dinero, de un vistazo.',
@@ -658,7 +876,7 @@ const SUBTITLES = {
 };
 const NAV = [
   ['inicio', 'Inicio', IconHome, false],
-  ['movimientos', 'Movimientos', IconList, false],
+  ['movimientos', 'Gastos', IconList, false],
   ['asistente', 'Asistente', IconChat, true],
   ['metas', 'Metas', IconTarget, false],
   ['mas', 'Más', null, false],
@@ -672,7 +890,15 @@ export default function App() {
   const [authMode, setAuthMode] = useState('login');
   const [gateOpen, setGateOpen] = useState(false);
   const [splash, setSplash] = useState(() => typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [confirmDlgState, setConfirmDlgState] = useState(null);
   const d = useData(user);
+  function askConfirm(message) {
+    return new Promise((resolve) => { setConfirmDlgState({ message, resolve }); });
+  }
+  // d.confirmDlg es el diálogo de confirmación que usan las pantallas
+  // para borrar movimientos, metas y pagos fijos.
+  d.confirmDlg = askConfirm;
   useEffect(() => {
     if (!splash) return;
     const t = setTimeout(() => setSplash(false), 1150);
@@ -691,12 +917,27 @@ export default function App() {
   }, []);
   function startDemo() { enterDemo(); setUser(DEMO_USER); setTab('inicio'); }
   function leaveDemo(mode = 'login') { exitDemo(); setUser(null); setAuthMode(mode); setTab('inicio'); }
+  // Al registrarse, la configuración guiada se abre sola: la app no
+  // empieza vacía y sin explicar. Al iniciar sesión con una cuenta
+  // vacía también (ver el efecto de abajo).
+  function handleLogin(u, opts = {}) {
+    setUser(u);
+    if (opts.isNew && !u.demo) setOnboardingOpen(true);
+  }
+  useEffect(() => {
+    if (!user || user.demo || onboardingOpen) return;
+    try { if (localStorage.getItem('cofre_onboarding_done') === '1') return; } catch { /* sin almacenamiento */ return; }
+    if (!d.summary) return;
+    const empty = Number(d.summary.balance_cents) === 0 && d.goals.length === 0 && d.recurring.length === 0 && d.txs.length === 0;
+    if (empty) setOnboardingOpen(true);
+  }, [user, d.summary, d.goals, d.recurring, d.txs, onboardingOpen]);
   function go(next, opts = {}) {
     if (opts.openForm) setTxOpen(true);
     if (opts.scrollTo) setScrollToId(opts.scrollTo);
     setTab(next);
   }
-  if (!user) return <div className="app">{splash && <Splash onDone={() => setSplash(false)} />}<Auth onLogin={setUser} onDemo={startDemo} initialMode={authMode} /></div>;
+  if (!user) return <div className="app">{splash && <Splash onDone={() => setSplash(false)} />}<Auth onLogin={handleLogin} onDemo={startDemo} initialMode={authMode} /></div>;
+  if (onboardingOpen) return <div className="app"><Onboarding d={d} onDone={() => { setOnboardingOpen(false); d.load(); }} /></div>;
   const activeNav = ['recurrentes', 'retos', 'ajustes'].includes(tab) ? 'mas' : tab;
   const subtitle = tab === 'asistente'
     ? ((user.demo || !hasGeminiKey()) ? 'Responde con tus datos, sin IA.' : 'Habla o escribe: la IA propone y tú confirmas.')
@@ -715,6 +956,13 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+      {confirmDlgState && (
+        <ConfirmSheet
+          message={confirmDlgState.message}
+          onYes={() => { confirmDlgState.resolve(true); setConfirmDlgState(null); }}
+          onNo={() => { confirmDlgState.resolve(false); setConfirmDlgState(null); }}
+        />
       )}
       <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>{user.demo ? <span className="demo-badge">MODO DEMO</span> : <span>{user.email}</span>}</header>
       {user.demo && (

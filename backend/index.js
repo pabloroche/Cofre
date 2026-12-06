@@ -178,6 +178,18 @@ app.post('/api/accounts', auth, async (req, res) => {
   );
   res.json(rows[0]);
 });
+// Cambiar el saldo inicial de una cuenta propia (lo usa la configuración
+// inicial tras el registro: "¿cuánto dinero tienes ahora?").
+app.put('/api/accounts/:id', auth, async (req, res) => {
+  const amount = Number((req.body || {}).initial_balance_cents);
+  if (!Number.isFinite(amount) || amount < 0) return res.status(400).json({ error: 'El saldo tiene que ser 0 o más.' });
+  const { rows } = await pool.query(
+    'UPDATE accounts SET initial_balance_cents = $1 WHERE id = $2 AND user_id = $3 RETURNING *',
+    [Math.round(amount), req.params.id, req.user.id]
+  );
+  if (!rows.length) return res.status(404).json({ error: 'Cuenta no encontrada.' });
+  res.json(rows[0]);
+});
 app.get('/api/categories', auth, async (req, res) => {
   const { rows } = await pool.query(
     'SELECT * FROM categories WHERE user_id IS NULL OR user_id = $1 ORDER BY kind, name',
