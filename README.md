@@ -17,10 +17,49 @@ lenguaje natural.
 - **La IA propone, tú confirmas:** nada se guarda sin que aceptes la tarjeta
   de confirmación editable.
 
+## Instalar Cofre en el móvil (PWA) y camino a App Store
+
+La app ya es una **PWA instalable**: no hace falta pasar por ninguna
+tienda para tenerla como una app más en el móvil.
+
+**Qué hay ya hecho (diciembre 2026):**
+
+- `frontend/public/manifest.webmanifest`: nombre, iconos 192/512 y
+  maskable, `display: standalone`, `start_url /?source=pwa`.
+- Iconos generados desde el logo real (`icon-192.png`, `icon-512.png`,
+  `icon-maskable-512.png`, `apple-touch-icon.png` 180×180 opaco).
+- `frontend/public/sw.js`: service worker mínimo (guarda la shell para
+  abrir sin conexión; la API y las navegaciones van siempre a la red
+  primero, así que nunca se sirve una versión vieja).
+- `frontend/index.html`: manifest, apple-touch-icon y metas de
+  `mobile-web-app-capable` / `apple-mobile-web-app-capable`.
+- `frontend/nginx.conf`: tipo MIME `application/manifest+json` para
+  `.webmanifest`.
+
+**Cómo instalarla hoy:**
+
+- **Android (Chrome):** abre la URL de Cofre → menú → "Añadir a pantalla
+  de inicio" (o "Instalar app"). Se abre a pantalla completa, sin el
+  navegador.
+- **iPhone (Safari):** abre la URL de Cofre → Compartir → "Añadir a
+  pantalla de inicio". Se abre a pantalla completa, sin el navegador.
+
+**Qué faltaría para publicar en App Store (decisión pendiente, no hecho):**
+
+- Envoltorio nativo tipo **Capacitor** (o PWABuilder) para empaquetar la
+  PWA como app de App Store / Google Play.
+- Cuenta **Apple Developer** (99 $/año) y ficha en **App Store Connect**.
+- **Capturas** de pantalla, **política de privacidad** y notas de revisión.
+- **Push nativa** (avisos con la app cerrada): aún no existe; la base de
+  avisos está en `GET /api/widgets/summary` y la tabla `notifications`.
+
 ## Qué lleva el MVP
 
-- **Inicio:** saldo, ingresos/gastos del mes, gráfico de 6 meses, por categorías.
-- **Movimientos:** añadir, editar, borrar, filtrar por mes y tipo.
+- **Inicio:** lo que te queda para gastar, apuntar gasto, foto del ticket,
+  previsión de fin de mes, "¿me lo puedo permitir?", suscripciones, tus
+  metas, límites y últimos gastos. El gráfico de 6 meses y las categorías
+  están en "Ver el gráfico y las categorías".
+- **Gastos:** añadir, editar, borrar, filtrar por mes y tipo.
 - **Metas de ahorro** con aportaciones, progreso y cuánto apartar al mes.
 - **Recurrentes:** se generan solos al llegar su fecha; se pueden pausar y borrar.
 - **Presupuestos** por categoría con avisos al 80 % y al 100 %.
@@ -39,7 +78,10 @@ Cofre/
 ├── Dockerfile                # Frontend (copia de frontend/Dockerfile: EasyPanel busca aquí por defecto)
 ├── frontend/                 # React + Vite (la web que ves en el movil)
 │   ├── public/cofre-logo.png # Logo de Cofre
-│   ├── src/                  # Pantallas: Inicio, Movimientos, Asistente, Metas...
+│   ├── public/manifest.webmanifest # PWA: nombre, iconos, standalone
+│   ├── public/sw.js          # Service worker mínimo (caché de la shell)
+│   ├── public/icon-*.png     # Iconos PWA 192/512/maskable + apple-touch-icon
+│   ├── src/                  # Pantallas: Inicio, Gastos, Asistente, Metas...
 │   ├── Dockerfile            # Imagen nginx con el frontend compilado
 │   ├── nginx.conf
 │   └── .env.example          # Solo VITE_API_URL
@@ -228,26 +270,27 @@ MVP, v1.1/v2 y visión App Store, está en [ROADMAP.md](ROADMAP.md).
 
 ## Cómo probar cada función estrella
 
-1. **Foto del ticket:** Movimientos → 📸 Foto del ticket → haz una foto a un
-   ticket → "Leer con la IA" (necesita clave Gemini) → revisa y "Guardar
-   gasto del ticket". Sin clave, rellena los datos a mano.
+1. **Foto del ticket:** Inicio → Foto del ticket → haz una foto a un
+   ticket (o elige una de la galería) → "Leer con la IA" (necesita clave
+   Gemini) → revisa y "Guardar gasto". Sin clave, rellena los datos a mano.
 2. **Detector de suscripciones:** crea un recurrente (ej. Netflix 12,99 €)
    y apunta 2-3 cargos iguales en meses distintos, o deja que detecte los
    repetidos. Verás el aviso en Recurrentes → Detector de suscripciones.
-3. **Regla del redondeo:** crea una meta, ve a Metas → 🪙 Regla del redondeo,
+3. **Regla del redondeo:** crea una meta, ve a Metas → Regla del redondeo,
    elige cuenta y meta y actívala. Apunta un gasto de 12,50 €: verás un
    movimiento de 0,50 € "Redondeo a meta" y la meta sube 0,50 €.
 4. **"¿Me lo puedo permitir?":** en Asistente escribe "¿Me puedo permitir
-   unos auriculares de 120 euros?" o usa la caja 🤔 con importe y concepto.
+   unos auriculares de 120 euros?" o usa la caja con importe y concepto.
 5. **Predicción de fin de mes:** apunta gastos varios días y mira Inicio →
-   📈 Fin de mes. Si te vas a pasar del presupuesto, sale la alerta.
-6. **Importación CSV:** exporta un CSV de tu banco (fecha, concepto,
-   importe) y súbelo en Movimientos → 📥 Importar CSV del banco. Mapea las
-   columnas, revisa la vista previa e importa.
-7. **Cofres compartidos:** en una meta pulsa 🔗 Compartir este cofre, añade
+   Fin de mes. Si te vas a pasar del presupuesto, sale la alerta.
+6. **Movimientos del banco (CSV):** exporta un CSV de tu banco (fecha,
+   concepto, importe) y súbelo en Más → Ajustes → Avanzado → "Elegir el
+   archivo del banco". Comprueba qué columna es cada cosa, revisa la vista
+   previa y pulsa Guardar.
+7. **Cofres compartidos:** en una meta pulsa Compartir este cofre, añade
    a una persona y apunta una aportación poniendo tu nombre: verás el
    desglose por persona.
-8. **Retos y rachas:** pestaña 🏆 Retos → crea un reto (ej. ahorrar 50 € esta
+8. **Retos y rachas:** Más → Retos → crea un reto (ej. ahorrar 50 € esta
    semana) y mira tu racha de días sin gasto innecesario.
 9. **Widgets y avisos:** los avisos salen en Inicio (presupuesto al 80 %,
    meta que vence, cargo próximo). La base de widgets está en

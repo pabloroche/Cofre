@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { get, post, put, del, eurToCents, centsToEur } from './api.js';
 import { hasGeminiKey, extractTicket } from './gemini.js';
 import {
@@ -19,7 +19,15 @@ function SubBadges({ s }) {
 }
 
 // ---------- 1. Foto del ticket ----------
-export function TicketUpload({ d }) {
+// Sin selector de archivo visible: dos botones grandes con palabras
+// disparan dos inputs ocultos. "Hacer foto" abre la cámara trasera
+// directamente (capture="environment" en iOS y Android; en escritorio
+// se ignora y se abre el selector normal). "Elegir de la galería" abre
+// la galería sin cámara. El botón de Inicio dispara la cámara con la
+// referencia (openCamera): es el mismo toque del usuario, sin pasos
+// intermedios. Tras la foto: vista previa, "Leer con la IA", los datos
+// a revisar con etiquetas y "Guardar gasto".
+export const TicketUpload = forwardRef(function TicketUpload({ d }, ref) {
   const [img, setImg] = useState('');
   const [merchant, setMerchant] = useState('');
   const [amount, setAmount] = useState('');
@@ -27,12 +35,17 @@ export function TicketUpload({ d }) {
   const [msg, setMsg] = useState('');
   const [msgKind, setMsgKind] = useState('');
   const [busy, setBusy] = useState(false);
+  const cameraRef = useRef(null);
+  const galleryRef = useRef(null);
+  useImperativeHandle(ref, () => ({ openCamera: () => cameraRef.current?.click() }));
   function onFile(e) {
     const f = e.target.files?.[0];
     if (!f) return;
     const r = new FileReader();
     r.onload = () => setImg(String(r.result));
     r.readAsDataURL(f);
+    // Permitir repetir la misma foto: vaciar el input tras leerlo.
+    e.target.value = '';
   }
   async function extract() {
     if (!img) return;
@@ -42,7 +55,7 @@ export function TicketUpload({ d }) {
       if (t.comercio) setMerchant(t.comercio);
       if (t.importe) setAmount(String(t.importe).replace('.', ','));
       if (t.fecha) setDate(t.fecha);
-      setMsg('Ticket leído. Revisa los datos antes de guardar.'); setMsgKind('ok');
+      setMsg('Ticket leído. Revisa los datos y pulsa Guardar gasto.'); setMsgKind('ok');
     } catch (err) { setMsg(err.message); setMsgKind('error'); }
     finally { setBusy(false); }
   }
@@ -51,32 +64,46 @@ export function TicketUpload({ d }) {
     try {
       const ticket = await post('/api/tickets', { image_base64: img, merchant, amount_cents: eurToCents(amount), ticket_date: date });
       await post(`/api/tickets/${ticket.id}/confirm`, { account_id: d.accounts[0]?.id || null, concept: merchant || 'Ticket', amount_cents: eurToCents(amount), date });
-      setMsg('Gasto guardado desde el ticket.'); setMsgKind('ok'); setImg(''); setMerchant(''); setAmount(''); d.load();
+      setMsg(`Gasto guardado: ${merchant || 'ticket'}, ${centsToEur(eurToCents(amount))}.`);
+      setMsgKind('ok'); setImg(''); setMerchant(''); setAmount(''); d.load();
     } catch (err) { setMsg(err.message); setMsgKind('error'); }
     finally { setBusy(false); }
   }
+  function resetPhoto() { setImg(''); setMerchant(''); setAmount(''); setMsg(''); }
   return (
-    <div className="card">
+    <div className="card" id="ticket">
       <h3><IconCamera size={19} className="icon-inline" /> Foto del ticket</h3>
       <p><small>Haz una foto al ticket y la IA rellena el gasto por ti. Tú revisas antes de guardar.</small></p>
-      <input type="file" accept="image/*" capture="environment" onChange={onFile} />
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={onFile} className="file-hidden" aria-hidden="true" tabIndex={-1} />
+      <input ref={galleryRef} type="file" accept="image/*" onChange={onFile} className="file-hidden" aria-hidden="true" tabIndex={-1} />
+      {!img && (
+        <div className="ticket-actions">
+          <button className="primary-big" onClick={() => cameraRef.current?.click()}><IconCamera size={22} className="icon-inline-sm" /> Hacer foto al ticket</button>
+          <button className="secondary" onClick={() => galleryRef.current?.click()}>Elegir de la galería</button>
+        </div>
+      )}
       {img && <img src={img} alt="Ticket" style={{ maxWidth: '100%', borderRadius: 14, marginTop: 10 }} />}
       {img && (
         <div className="form" style={{ marginTop: 10 }}>
+          <p><strong>Revisa los datos y pulsa Guardar gasto.</strong></p>
           <div className="row">
             <button onClick={extract} disabled={busy || !hasGeminiKey()}>{busy ? 'Leyendo…' : 'Leer con la IA'}</button>
             {!hasGeminiKey() && <small>Sin clave Gemini: la foto se guarda, pero rellena los datos a mano.</small>}
           </div>
-          <input placeholder="Comercio" value={merchant} onChange={(e) => setMerchant(e.target.value)} />
-          <input inputMode="decimal" placeholder="Importe en €" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <button onClick={save} disabled={busy || !amount}>Guardar gasto del ticket</button>
+          <label className="field-label" htmlFor="ticket-merchant">¿Dónde compraste?</label>
+          <input id="ticket-merchant" placeholder="Comercio" value={merchant} onChange={(e) => setMerchant(e.target.value)} />
+          <label className="field-label" htmlFor="ticket-amount">¿Cuánto?</label>
+          <input id="ticket-amount" inputMode="decimal" placeholder="Importe en €" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <label className="field-label" htmlFor="ticket-date">¿Cuándo?</label>
+          <input id="ticket-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <button onClick={save} disabled={busy || !amount}>Guardar gasto</button>
+          <button type="button" className="link" onClick={resetPhoto}>Hacer otra foto</button>
         </div>
       )}
       {msg && <p className={msgKind === 'error' ? 'error-text' : msgKind === 'ok' ? 'green' : ''}>{msg}</p>}
     </div>
   );
-}
+});
 
 // ---------- 2. Detector de suscripciones ----------
 export function Subscriptions({ d }) {
@@ -285,7 +312,11 @@ export function ForecastAndAlerts({ d }) {
   );
 }
 
-// ---------- 8. Importación CSV del banco ----------
+// ---------- 8. Movimientos del banco (archivo CSV) ----------
+// Vive en Ajustes > Avanzado, fuera de la navegación principal: es una
+// tarea de una vez, no de cada día. Sin selector de archivo visible:
+// un botón grande con palabras dispara el input oculto. Lenguaje llano:
+// "qué columna es cada cosa" y "Guardar". Nada se guarda hasta pulsar Guardar.
 export function CsvImport({ d }) {
   const [cols, setCols] = useState([]);
   const [rows, setRows] = useState([]);
@@ -293,6 +324,7 @@ export function CsvImport({ d }) {
   const [msg, setMsg] = useState('');
   const [msgKind, setMsgKind] = useState('');
   const [fileName, setFileName] = useState('');
+  const fileRef = useRef(null);
   function parseCsv(text) {
     const lines = text.split(/\r?\n/).filter((l) => l.trim());
     const delim = lines[0].includes(';') ? ';' : ',';
@@ -303,7 +335,7 @@ export function CsvImport({ d }) {
     setRows(looksHeader ? parsed.slice(1) : parsed);
     const idx = (re) => header.findIndex((h) => re.test(h));
     setMap({ date: Math.max(0, idx(/fecha|date/i)), concept: Math.max(0, idx(/concepto|description|descripcion/i)), amount: Math.max(0, idx(/importe|amount|total/i)) });
-    setMsg(`${parsed.length} filas leídas. Revisa el mapeo y la vista previa antes de importar.`);
+    setMsg(`${parsed.length} filas leídas. Comprueba qué columna es cada cosa y pulsa Guardar.`);
   }
   function onFile(e) {
     const f = e.target.files?.[0];
@@ -312,6 +344,7 @@ export function CsvImport({ d }) {
     const r = new FileReader();
     r.onload = () => parseCsv(String(r.result));
     r.readAsText(f);
+    e.target.value = '';
   }
   async function doImport() {
     const data = rows.map((r) => ({
@@ -321,14 +354,19 @@ export function CsvImport({ d }) {
     })).filter((r) => r.date && r.concept);
     const res = await post('/api/import', { filename: fileName, rows: data }).catch((e) => ({ error: e.message }));
     if (res.error) { setMsg(res.error); setMsgKind('error'); }
-    else { setMsg(`Importados ${res.imported} movimientos (${res.skipped} saltados).`); setMsgKind('ok'); setRows([]); d.load(); }
+    else { setMsg(`Guardados ${res.imported} movimientos (${res.skipped} saltados).`); setMsgKind('ok'); setRows([]); d.load(); }
   }
   return (
     <div className="card">
-      <h3><IconDownload size={19} className="icon-inline" /> Importar CSV del banco</h3>
-      <input type="file" accept=".csv,text/csv" onChange={onFile} />
+      <h3><IconDownload size={19} className="icon-inline" /> Tus movimientos del banco</h3>
+      <p><small>Si tu banco te da un archivo con tus movimientos (CSV), súbelo aquí y la app los apunta por ti.</small></p>
+      <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={onFile} className="file-hidden" aria-hidden="true" tabIndex={-1} />
+      {rows.length === 0 && (
+        <button className="primary-big" onClick={() => fileRef.current?.click()}>Elegir el archivo del banco</button>
+      )}
       {rows.length > 0 && (
         <div>
+          <p><small>¿Qué columna es cada cosa?</small></p>
           <div className="row">
             <label>Fecha <select value={map.date} onChange={(e) => setMap({ ...map, date: Number(e.target.value) })}>{cols.map((c, i) => <option key={i} value={i}>{c}</option>)}</select></label>
             <label>Concepto <select value={map.concept} onChange={(e) => setMap({ ...map, concept: Number(e.target.value) })}>{cols.map((c, i) => <option key={i} value={i}>{c}</option>)}</select></label>
@@ -338,11 +376,11 @@ export function CsvImport({ d }) {
           {rows.slice(0, 5).map((r, i) => (
             <p key={i}><small>{r[map.date]} · {r[map.concept]} · {r[map.amount]} €</small></p>
           ))}
-          <button onClick={doImport}>Importar {rows.length} movimientos</button>
+          <button onClick={doImport}>Guardar {rows.length} movimientos</button>
         </div>
       )}
       {msg && <p className={msgKind === 'error' ? 'error-text' : msgKind === 'ok' ? 'green' : ''}>{msg}</p>}
-      <p><small>Los importes negativos se importan como gastos. Revisa siempre la vista previa: nada se guarda hasta pulsar Importar.</small></p>
+      <p><small>Los importes negativos se guardan como gastos. Revisa siempre la vista previa: nada se guarda hasta pulsar Guardar.</small></p>
     </div>
   );
 }

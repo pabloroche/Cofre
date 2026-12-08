@@ -30,7 +30,7 @@ infla: cada fase tiene un criterio de salida verificable.
 | 9 | Widgets y notificaciones | Alto | Alta | Base lista | 🟡 Base preparada |
 
 ### 1. Foto del ticket — ✅
-Subes la foto en Movimientos → 📸 Foto del ticket. Con clave Gemini, Gemini
+En Inicio → Foto del ticket. Con clave Gemini, Gemini
 Vision extrae importe, comercio y fecha y propone el gasto para confirmar
 antes de guardar. Sin clave, la foto se guarda y rellenas los datos a mano.
 La foto va directa del navegador a Google con la clave del usuario: nunca pasa
@@ -63,9 +63,9 @@ en notificaciones, una sola vez al día. Endpoints: `GET /api/forecast`,
 `GET /api/alerts`, `GET /api/notifications`.
 
 ### 6. Importación CSV del banco — ✅
-En Movimientos → 📥 Importar CSV del banco. Subes el CSV, mapeas las columnas
-(fecha, concepto, importe), ves la vista previa y luego importas. Los
-importes negativos entran como gastos. Nada se guarda hasta pulsar Importar.
+En Más → Ajustes → Avanzado → "Elegir el archivo del banco". Subes el CSV, compruebas
+qué columna es cada cosa (fecha, concepto, importe), ves la vista previa y luego
+guardas. Los importes negativos entran como gastos. Nada se guarda hasta pulsar Guardar.
 Endpoint: `POST /api/import`.
 
 ### 7. Cofres compartidos — ✅
@@ -90,8 +90,14 @@ del sistema: es trabajo de la fase App Store, no de esta v1.1.
 
 ## Visión App Store (futuro, no es el MVP)
 
-- Publicación en App Store / Google Play (envoltorio nativo o PWA instalable
-  con push de verdad, widgets de iOS/Android y notificaciones).
+- **PWA instalable ✅ (diciembre 2026):** manifest, iconos 192/512/maskable,
+  apple-touch-icon, `display: standalone` y service worker mínimo. Se instala
+  desde el navegador con "Añadir a pantalla de inicio" (Android e iOS).
+  Detalle en README → "Instalar Cofre en el móvil (PWA) y camino a App Store".
+- Publicación en App Store / Google Play (envoltorio nativo tipo Capacitor o
+  PWABuilder, cuenta Apple Developer, ficha en App Store Connect, capturas,
+  política de privacidad, notas de revisión y push nativa) — decisión
+  pendiente, no construido.
 - Sincronización entre dispositivos y modo familiar con cuentas compartidas.
 - Foto del ticket con más comercios y categorización automática fina.
 - Conexión bancaria (agregadores) — solo si compensa coste y regulación.

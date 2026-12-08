@@ -174,6 +174,7 @@ function TxForm({ cats, accounts, onSave, initial }) {
 
 function Home({ d, go }) {
   const { summary } = d;
+  const ticketRef = useRef(null);
   const [hideChecklist, setHideChecklist] = useState(() => { try { return localStorage.getItem('cofre_checklist_hidden') === '1'; } catch { return false; } });
   const [roundupOn, setRoundupOn] = useState(false);
   const [showMore, setShowMore] = useState(false);
@@ -219,13 +220,17 @@ function Home({ d, go }) {
           <IconPlus size={22} /> Apuntar gasto
         </button>
         <div className="qa-row">
-          <button className="qa" onClick={() => go('movimientos', { scrollTo: 'ticket' })}>
+          <button className="qa" onClick={() => { document.getElementById('ticket')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); ticketRef.current?.openCamera(); }}>
             <IconCamera size={26} /> Foto del ticket
           </button>
           <button className="qa" onClick={() => go('asistente')}>
             <IconChat size={26} /> Asistente
           </button>
         </div>
+      </div>
+
+      <div className="rise" style={{ '--d': '100ms' }}>
+        <TicketUpload d={d} ref={ticketRef} />
       </div>
 
       {showChecklist && (
@@ -266,40 +271,54 @@ function Home({ d, go }) {
         </div>
       )}
 
-      <button className="disclosure-btn rise" style={{ '--d': '260ms' }} onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
-        {showMore ? 'Ver menos de este mes' : 'Ver más de este mes'} <IconChevronDown size={16} className={showMore ? 'chev-up' : ''} />
+      <div className="rise" style={{ '--d': '260ms' }}><ForecastAndAlerts d={d} /></div>
+      <div className="rise" style={{ '--d': '280ms' }}><AffordabilityBox d={d} /></div>
+      <div className="rise" style={{ '--d': '300ms' }}><SubscriptionAlerts d={d} onOpen={() => go('recurrentes')} /></div>
+
+      {d.goals.length > 0 ? (
+        <div className="rise" style={{ '--d': '320ms' }}>
+          <h3 className="section-title">Tus metas</h3>
+          {d.goals.slice(0, 2).map((g) => {
+            const pct = Math.min(100, Math.round((Number(g.saved_cents) / Number(g.target_amount_cents)) * 100));
+            return (
+              <div key={g.id} className="card" onClick={() => go('metas')} style={{ cursor: 'pointer' }}>
+                <div className="row between"><strong><IconTarget size={17} className="icon-inline-sm" /> {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)}</span></div>
+                <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
+                <small>{pct}% conseguido</small>
+              </div>
+            );
+          })}
+          {d.goals.length > 2 && <button className="link" onClick={() => go('metas')}>Ver las {d.goals.length} metas <IconChevronRight size={15} className="icon-inline-sm" /></button>}
+        </div>
+      ) : (
+        <div className="rise" style={{ '--d': '320ms' }}>
+          <div className="card">
+            <strong>Crea tu primera meta</strong>
+            <p><small>Un viaje, un fondo de emergencia o lo que quieras: aparta poco a poco y la app te dice cuánto te falta.</small></p>
+            <button onClick={() => go('metas')}>Crear mi primera meta</button>
+          </div>
+        </div>
+      )}
+
+      <div className="rise" style={{ '--d': '340ms' }}>
+        <h3 className="section-title">Límites de este mes</h3>
+        {d.budgets.map((b) => {
+          const pct = Math.round((Number(b.spent_cents) / Number(b.monthly_limit_cents)) * 100);
+          return (
+            <div key={b.id} className="card">
+              <div className="row between"><span>{b.category_name || 'Global'}</span><span>{centsToEur(b.spent_cents)} / {centsToEur(b.monthly_limit_cents)} ({pct}%)</span></div>
+              <div className="progress"><div style={{ width: `${Math.min(100, pct)}%`, background: pct >= 100 ? '#ff3b30' : pct >= 80 ? '#ff9500' : '#34c759' }} /></div>
+            </div>
+          );
+        })}
+        {d.budgets.length === 0 && <p><small>Sin límites. Crea uno en Gastos.</small></p>}
+      </div>
+
+      <button className="disclosure-btn rise" style={{ '--d': '360ms' }} onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
+        {showMore ? 'Ver menos' : 'Ver el gráfico y las categorías'} <IconChevronDown size={16} className={showMore ? 'chev-up' : ''} />
       </button>
       {showMore && (
         <div>
-          <div className="rise"><ForecastAndAlerts d={d} /></div>
-          <div className="rise"><AffordabilityBox d={d} /></div>
-          <div className="rise"><SubscriptionAlerts d={d} onOpen={() => go('recurrentes')} /></div>
-
-          {d.goals.length > 0 ? (
-            <div className="rise">
-              <h3 className="section-title">Tus metas</h3>
-              {d.goals.slice(0, 2).map((g) => {
-                const pct = Math.min(100, Math.round((Number(g.saved_cents) / Number(g.target_amount_cents)) * 100));
-                return (
-                  <div key={g.id} className="card" onClick={() => go('metas')} style={{ cursor: 'pointer' }}>
-                    <div className="row between"><strong><IconTarget size={17} className="icon-inline-sm" /> {g.name}</strong><span>{centsToEur(g.saved_cents)} / {centsToEur(g.target_amount_cents)}</span></div>
-                    <div className="progress gold"><div style={{ width: `${pct}%` }} /></div>
-                    <small>{pct}% conseguido</small>
-                  </div>
-                );
-              })}
-              {d.goals.length > 2 && <button className="link" onClick={() => go('metas')}>Ver las {d.goals.length} metas <IconChevronRight size={15} className="icon-inline-sm" /></button>}
-            </div>
-          ) : (
-            <div className="rise">
-              <div className="card">
-                <strong>Crea tu primera meta</strong>
-                <p><small>Un viaje, un fondo de emergencia o lo que quieras: aparta poco a poco y la app te dice cuánto te falta.</small></p>
-                <button onClick={() => go('metas')}>Crear mi primera meta</button>
-              </div>
-            </div>
-          )}
-
           <div className="rise">
             <h3 className="section-title">Últimos 6 meses · gastos</h3>
             <div className="chart">
@@ -320,26 +339,13 @@ function Home({ d, go }) {
               {(!summary.by_category || summary.by_category.length === 0) && <p>Aún no hay gastos este mes. Apunta el primero con el botón de arriba o con el asistente.</p>}
             </div>
           </div>
-          <div className="rise">
-            <h3 className="section-title">Límites de este mes</h3>
-            {d.budgets.map((b) => {
-              const pct = Math.round((Number(b.spent_cents) / Number(b.monthly_limit_cents)) * 100);
-              return (
-                <div key={b.id} className="card">
-                  <div className="row between"><span>{b.category_name || 'Global'}</span><span>{centsToEur(b.spent_cents)} / {centsToEur(b.monthly_limit_cents)} ({pct}%)</span></div>
-                  <div className="progress"><div style={{ width: `${Math.min(100, pct)}%`, background: pct >= 100 ? '#ff3b30' : pct >= 80 ? '#ff9500' : '#34c759' }} /></div>
-                </div>
-              );
-            })}
-            {d.budgets.length === 0 && <p><small>Sin límites. Crea uno en Gastos.</small></p>}
-          </div>
         </div>
       )}
     </div>
   );
 }
 
-function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
+function Movements({ d, openForm, onFormOpened }) {
   const [editing, setEditing] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [filter, setFilter] = useState('');
@@ -350,13 +356,6 @@ function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
   const [split, setSplit] = useState(null);
   const list = d.txs.filter((t) => !filter || t.type === filter);
   useEffect(() => { if (openForm) { setShowForm(true); onFormOpened(); } }, [openForm]);
-  useEffect(() => {
-    if (scrollTo) {
-      const el = document.getElementById(scrollTo);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      onScrolled();
-    }
-  }, [scrollTo]);
   async function save(data) {
     try {
       if (editing) {
@@ -415,8 +414,6 @@ function Movements({ d, openForm, onFormOpened, scrollTo, onScrolled }) {
         <input id="budget-limit" inputMode="decimal" placeholder="Límite en €" value={budgetLimit} onChange={(e) => setBudgetLimit(e.target.value)} required />
         <button type="submit">Guardar límite</button>
       </form>
-      <div id="ticket"><TicketUpload d={d} /></div>
-      <CsvImport d={d} />
     </div>
   );
 }
@@ -740,6 +737,7 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
   const [testing, setTesting] = useState(false);
   const [lastTest, setLastTest] = useState(localStorage.getItem('cofre_gemini_test') || '');
   const [showSteps, setShowSteps] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   async function test() {
     if (testing) return;
     setTesting(true);
@@ -806,8 +804,17 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
         )}
       </div>
       <div className="card">
-        <h3>Datos</h3>
-        <button className="secondary" onClick={exportCsv}>Exportar movimientos del mes (CSV)</button>
+        <h3>Avanzado</h3>
+        <p><small>Cosas que se hacen una vez, no cada día: sacar tus movimientos del banco o guardar una copia de tus datos.</small></p>
+        {!showAdvanced ? (
+          <button className="secondary" onClick={() => setShowAdvanced(true)}>Ver opciones avanzadas <IconChevronDown size={15} className="icon-inline-sm" /></button>
+        ) : (
+          <>
+            <button className="secondary" onClick={exportCsv}>Guardar una copia de mis movimientos (CSV)</button>
+            <CsvImport d={d} />
+            <button className="link" onClick={() => setShowAdvanced(false)}>Ocultar opciones avanzadas</button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -815,9 +822,10 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
 
 function More({ go }) {
   const items = [
+    ['metas', IconTarget, 'Metas', 'Tus cofres de ahorro y cuánto llevas'],
     ['recurrentes', IconRefresh, 'Pagos fijos', 'Alquiler, nómina, Netflix… y el detector de suscripciones'],
     ['retos', IconTrophy, 'Retos y rachas', 'Ahorra cada semana y mantén la racha sin gasto innecesario'],
-    ['ajustes', IconSettings, 'Ajustes', 'Tu cuenta, la clave de Gemini y exportar tus datos'],
+    ['ajustes', IconSettings, 'Ajustes', 'Tu cuenta, la clave de Gemini y tus datos'],
   ];
   return (
     <div className="card menu-list">
@@ -878,7 +886,6 @@ const NAV = [
   ['inicio', 'Inicio', IconHome, false],
   ['movimientos', 'Gastos', IconList, false],
   ['asistente', 'Asistente', IconChat, true],
-  ['metas', 'Metas', IconTarget, false],
   ['mas', 'Más', null, false],
 ];
 
@@ -886,7 +893,6 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [tab, setTab] = useState('inicio');
   const [txOpen, setTxOpen] = useState(false);
-  const [scrollToId, setScrollToId] = useState('');
   const [authMode, setAuthMode] = useState('login');
   const [gateOpen, setGateOpen] = useState(false);
   const [splash, setSplash] = useState(() => typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -933,12 +939,13 @@ export default function App() {
   }, [user, d.summary, d.goals, d.recurring, d.txs, onboardingOpen]);
   function go(next, opts = {}) {
     if (opts.openForm) setTxOpen(true);
-    if (opts.scrollTo) setScrollToId(opts.scrollTo);
     setTab(next);
   }
   if (!user) return <div className="app">{splash && <Splash onDone={() => setSplash(false)} />}<Auth onLogin={handleLogin} onDemo={startDemo} initialMode={authMode} /></div>;
   if (onboardingOpen) return <div className="app"><Onboarding d={d} onDone={() => { setOnboardingOpen(false); d.load(); }} /></div>;
-  const activeNav = ['recurrentes', 'retos', 'ajustes'].includes(tab) ? 'mas' : tab;
+  // Metas, Pagos fijos, Retos y Ajustes no tienen pestaña propia: se
+  // llega desde Inicio o desde Más, así que la barra marca "Más".
+  const activeNav = ['recurrentes', 'retos', 'ajustes', 'metas'].includes(tab) ? 'mas' : tab;
   const subtitle = tab === 'asistente'
     ? ((user.demo || !hasGeminiKey()) ? 'Responde con tus datos, sin IA.' : 'Habla o escribe: la IA propone y tú confirmas.')
     : SUBTITLES[tab];
@@ -979,7 +986,7 @@ export default function App() {
         <h2 className="page-title">{TITLES[tab]}</h2>
         {subtitle && <p className="page-subtitle">{subtitle}</p>}
         {tab === 'inicio' && <Home d={d} go={go} />}
-        {tab === 'movimientos' && <Movements d={d} openForm={txOpen} onFormOpened={() => setTxOpen(false)} scrollTo={scrollToId} onScrolled={() => setScrollToId('')} />}
+        {tab === 'movimientos' && <Movements d={d} openForm={txOpen} onFormOpened={() => setTxOpen(false)} />}
         {tab === 'asistente' && <Assistant d={d} />}
         {tab === 'metas' && <Goals d={d} />}
         {tab === 'recurrentes' && <Recurring d={d} />}
