@@ -287,8 +287,8 @@ function Home({ d, go }) {
         <strong>{centsToEur(avail.available)}</strong>
         <small>Saldo total: {centsToEur(summary.balance_cents)} · Te quedan {daysLeft} {daysLeft === 1 ? 'día' : 'días'} de mes</small>
         <div className="hero-chips">
-          <span className="chip"><IconTrendingUp size={14} className="icon-inline-sm" /> Este mes: +{centsToEur(summary.income_cents)}</span>
-          <span className="chip"><IconTrendingDown size={14} className="icon-inline-sm" /> −{centsToEur(summary.expense_cents)}</span>
+          <span className="chip"><IconTrendingUp size={15} className="icon-inline-sm" /> Entró +{centsToEur(summary.income_cents)}</span>
+          <span className="chip"><IconTrendingDown size={15} className="icon-inline-sm" /> Salió −{centsToEur(summary.expense_cents)}</span>
         </div>
       </div>
 
@@ -1104,7 +1104,15 @@ export default function App() {
         />
       )}
       <div className="app-content">
-      <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>{user.demo ? <span className="demo-badge">MODO DEMO</span> : <span>{user.email}</span>}</header>
+      <header className="topbar">
+        <h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>
+        {user.demo ? <span className="demo-badge">MODO DEMO</span> : (
+          <button type="button" className="topbar-account" onClick={() => go('ajustes')} aria-label="Abrir mi cuenta">
+            <span className="topbar-avatar" aria-hidden="true">{String(user.email || 'C').trim().charAt(0).toUpperCase()}</span>
+            <span>Mi cuenta</span>
+          </button>
+        )}
+      </header>
       {user.demo && (
         <div className="demo-bar" role="status">
           <span><IconEye size={16} className="icon-inline-sm" /> <strong>MODO DEMO</strong> · datos de ejemplo, nada se guarda</span>
