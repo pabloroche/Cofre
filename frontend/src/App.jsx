@@ -8,7 +8,7 @@ import { TicketUpload, Subscriptions, SubscriptionAlerts, RoundupSettings, Chall
 import {
   IconHome, IconList, IconChat, IconTarget, IconPlus, IconCamera, IconMic, IconCheck,
   IconTrendingUp, IconTrendingDown, IconRefresh, IconTrophy, IconSettings, IconEye,
-  IconChevronRight, IconChevronDown, IconSave, CategoryIcon,
+  IconChevronRight, IconChevronDown, IconSave, IconMore, IconUser, CategoryIcon,
 } from './icons.jsx';
 
 const MONTH = new Date().toISOString().slice(0, 7);
@@ -39,6 +39,23 @@ function useData(user) {
   }
   useEffect(() => { if (user) load(); }, [user, month]);
   return { summary, txs, cats, accounts, goals, recurring, budgets, month, setMonth, load, error, setError };
+}
+
+// Sección desplegable con altura animada. El contenido se monta la
+// primera vez que se abre y luego permanece en el DOM para que tanto
+// la apertura como el cierre fluyan; cerrado queda inerte (sin foco
+// ni clics) y oculto para lectores de pantalla.
+function Expandable({ open, children, className = '' }) {
+  const [mounted, setMounted] = useState(open);
+  const ref = useRef(null);
+  useEffect(() => { if (open) setMounted(true); }, [open]);
+  useEffect(() => { if (ref.current) ref.current.inert = !open; }, [open, mounted]);
+  if (!mounted) return null;
+  return (
+    <div ref={ref} className={`expandable ${open ? 'open' : 'closed'} ${className}`} aria-hidden={!open}>
+      <div className="expandable-inner">{children}</div>
+    </div>
+  );
 }
 
 // Orbes líquidos de fondo de la entrada: esferas 3D abstractas que
@@ -208,25 +225,22 @@ function TxForm({ cats, accounts, onSave, initial }) {
           <CategoryIcon name={catName} size={16} className="icon-inline-sm" /> {catName} · cambiar
         </button>
       )}
-      {!showMore ? (
-        <button type="button" className="link details-toggle" onClick={() => setShowMore(true)}>
-          Más detalles: categoría, cuenta y fecha <IconChevronDown size={15} className="icon-inline-sm" />
-        </button>
-      ) : (
-        <>
-          <label className="field-label" htmlFor="tx-category">Categoría</label>
-          <select id="tx-category" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setCatAuto(false); }}>
-            <option value="">Sin categoría</option>
-            {cats.filter((c) => c.kind === type).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <label className="field-label" htmlFor="tx-account">Cuenta</label>
-          <select id="tx-account" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-          <label className="field-label" htmlFor="tx-date">Fecha</label>
-          <input id="tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        </>
-      )}
+      <button type="button" className="link details-toggle" onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
+        {showMore ? 'Menos detalles' : 'Más detalles: categoría, cuenta y fecha'} <IconChevronDown size={15} className={showMore ? 'chev-up' : ''} />
+      </button>
+      <Expandable open={showMore} className="form-fields">
+        <label className="field-label" htmlFor="tx-category">Categoría</label>
+        <select id="tx-category" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setCatAuto(false); }}>
+          <option value="">Sin categoría</option>
+          {cats.filter((c) => c.kind === type).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <label className="field-label" htmlFor="tx-account">Cuenta</label>
+        <select id="tx-account" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <label className="field-label" htmlFor="tx-date">Fecha</label>
+        <input id="tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+      </Expandable>
       <button type="submit">{initial ? 'Guardar cambios' : 'Guardar gasto'}</button>
     </form>
   );
@@ -266,6 +280,9 @@ function Home({ d, go }) {
   return (
     <div>
       <div className="hero rise" style={{ '--d': '0ms' }}>
+        <span className="hero-orb hero-orb-gold" aria-hidden="true" />
+        <span className="hero-orb hero-orb-teal" aria-hidden="true" />
+        <span className="hero-orb hero-orb-bubble" aria-hidden="true" />
         <span className="hero-label">Te queda para gastar</span>
         <strong>{centsToEur(avail.available)}</strong>
         <small>Saldo total: {centsToEur(summary.balance_cents)} · Te quedan {daysLeft} {daysLeft === 1 ? 'día' : 'días'} de mes</small>
@@ -377,7 +394,7 @@ function Home({ d, go }) {
       <button className="disclosure-btn rise" style={{ '--d': '360ms' }} onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
         {showMore ? 'Ver menos' : 'Ver el gráfico y las categorías'} <IconChevronDown size={16} className={showMore ? 'chev-up' : ''} />
       </button>
-      {showMore && (
+      <Expandable open={showMore}>
         <div>
           <div className="rise">
             <h3 className="section-title">Últimos 6 meses · gastos</h3>
@@ -400,7 +417,7 @@ function Home({ d, go }) {
             </div>
           </div>
         </div>
-      )}
+      </Expandable>
     </div>
   );
 }
@@ -705,18 +722,15 @@ function Goals({ d }) {
         <input id="goal-name" placeholder="Nombre (ej. Viaje a Roma)" value={name} onChange={(e) => setName(e.target.value)} required />
         <label className="field-label" htmlFor="goal-target">¿Cuánto quieres ahorrar?</label>
         <input id="goal-target" inputMode="decimal" placeholder="Objetivo en € (ej. 600)" value={target} onChange={(e) => setTarget(e.target.value)} required />
-        {!showMore ? (
-          <button type="button" className="link details-toggle" onClick={() => setShowMore(true)}>
-            Más detalles: fecha límite y cofre compartido <IconChevronDown size={15} className="icon-inline-sm" />
-          </button>
-        ) : (
-          <>
-            <label className="field-label" htmlFor="goal-deadline">¿Para cuándo? (opcional)</label>
-            <input id="goal-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-            <label className="field-label" htmlFor="goal-contributor">Tu nombre (para cofres compartidos)</label>
-            <input id="goal-contributor" placeholder="Tu nombre" value={contributor} onChange={(e) => setContributor(e.target.value)} />
-          </>
-        )}
+        <button type="button" className="link details-toggle" onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
+          {showMore ? 'Menos detalles' : 'Más detalles: fecha límite y cofre compartido'} <IconChevronDown size={15} className={showMore ? 'chev-up' : ''} />
+        </button>
+        <Expandable open={showMore} className="form-fields">
+          <label className="field-label" htmlFor="goal-deadline">¿Para cuándo? (opcional)</label>
+          <input id="goal-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          <label className="field-label" htmlFor="goal-contributor">Tu nombre (para cofres compartidos)</label>
+          <input id="goal-contributor" placeholder="Tu nombre" value={contributor} onChange={(e) => setContributor(e.target.value)} />
+        </Expandable>
         <button type="submit">Crear meta</button>
       </form>
       {d.goals.map((g) => {
@@ -758,17 +772,16 @@ function Recurring({ d }) {
         <input id="rec-concept" placeholder="Nombre (ej. Netflix, Alquiler, Nómina)" value={concept} onChange={(e) => setConcept(e.target.value)} required />
         <label className="field-label" htmlFor="rec-amount">¿Cuánto?</label>
         <input id="rec-amount" inputMode="decimal" placeholder="Importe en €" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-        {!showMore ? (
-          <button type="button" className="link details-toggle" onClick={() => setShowMore(true)}>
-            Más detalles: tipo, frecuencia y día <IconChevronDown size={15} className="icon-inline-sm" />
-          </button>
-        ) : (
+        <button type="button" className="link details-toggle" onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
+          {showMore ? 'Menos detalles' : 'Más detalles: tipo, frecuencia y día'} <IconChevronDown size={15} className={showMore ? 'chev-up' : ''} />
+        </button>
+        <Expandable open={showMore}>
           <div className="row">
             <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Tipo"><option value="expense">Gasto</option><option value="income">Ingreso</option></select>
             <select value={frequency} onChange={(e) => setFrequency(e.target.value)} aria-label="Frecuencia"><option value="monthly">Mensual</option><option value="weekly">Semanal</option><option value="daily">Diario</option><option value="yearly">Anual</option></select>
             <input type="number" min="1" max="31" placeholder="Día" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Día del mes" />
           </div>
-        )}
+        </Expandable>
         <button type="submit">Añadir pago fijo</button>
       </form>
       {d.recurring.map((r) => (
@@ -850,7 +863,7 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
         <button type="button" className="link details-toggle" onClick={() => setShowSteps(!showSteps)} aria-expanded={showSteps}>
           Cómo crear la clave gratuita (5 pasos) <IconChevronDown size={15} className={showSteps ? 'chev-up' : ''} />
         </button>
-        {showSteps && (
+        <Expandable open={showSteps}>
           <>
             <ol>
               <li>Entra en <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Google AI Studio</a> con tu cuenta de Google.</li>
@@ -861,20 +874,18 @@ function Settings({ d, user, onLogout, onCreateAccount }) {
             </ol>
             <p><small>Si cambias de móvil o de navegador, vuelve a pegar tu clave en el nuevo dispositivo: tus datos te esperan en tu cuenta, pero la clave nunca viaja con ellos.</small></p>
           </>
-        )}
+        </Expandable>
       </div>
       <div className="card">
         <h3>Avanzado</h3>
         <p><small>Cosas que se hacen una vez, no cada día: sacar tus movimientos del banco o guardar una copia de tus datos.</small></p>
-        {!showAdvanced ? (
-          <button className="secondary" onClick={() => setShowAdvanced(true)}>Ver opciones avanzadas <IconChevronDown size={15} className="icon-inline-sm" /></button>
-        ) : (
-          <>
-            <button className="secondary" onClick={exportCsv}>Guardar una copia de mis movimientos (CSV)</button>
-            <CsvImport d={d} />
-            <button className="link" onClick={() => setShowAdvanced(false)}>Ocultar opciones avanzadas</button>
-          </>
-        )}
+        <button className="secondary disclosure-action" onClick={() => setShowAdvanced(!showAdvanced)} aria-expanded={showAdvanced}>
+          {showAdvanced ? 'Ocultar opciones avanzadas' : 'Ver opciones avanzadas'} <IconChevronDown size={15} className={showAdvanced ? 'chev-up' : ''} />
+        </button>
+        <Expandable open={showAdvanced} className="advanced-fields">
+          <button className="secondary" onClick={exportCsv}>Guardar una copia de mis movimientos (CSV)</button>
+          <CsvImport d={d} />
+        </Expandable>
       </div>
     </div>
   );
@@ -949,12 +960,58 @@ const NAV = [
   ['inicio', 'Inicio', IconHome, false],
   ['movimientos', 'Gastos', IconList, false],
   ['asistente', 'Asistente', IconChat, true],
-  ['mas', 'Más', null, false],
+  ['mas', 'Más', IconMore, false],
 ];
+
+// Navegación principal en forma de píldora líquida. En móvil flota
+// sobre el contenido con un indicador que se desliza y se deforma
+// entre las 4 pestañas. En escritorio se convierte en una barra
+// lateral flotante oscura: empieza como columna de iconos, se abre
+// a panel con etiquetas al pasar el ratón o al recibir foco, y deja
+// el perfil del usuario abajo. Implementación propia en CSS.
+function LiquidNav({ activeNav, user, onNavigate }) {
+  const activeIndex = Math.max(0, NAV.findIndex(([id]) => id === activeNav));
+  const profileName = user.demo ? 'Modo demo' : user.email;
+  const profileHint = user.demo ? 'Datos de ejemplo' : 'Ver ajustes';
+  const initial = user.demo ? 'D' : String(user.email || 'C').trim().charAt(0).toUpperCase();
+  return (
+    <nav className="tabbar liquid-nav" aria-label="Navegación principal" style={{ '--active-index': activeIndex }}>
+      <div className="nav-brand" aria-hidden="true">
+        <img className="logo" src="/cofre-logo.png" alt="" />
+        <span className="nav-brand-text"><strong>Cofre</strong><small>Tu dinero, tus metas</small></span>
+      </div>
+      <div className="nav-track">
+        <span className="nav-indicator" aria-hidden="true">
+          <span key={activeNav} className="nav-indicator-blob" />
+        </span>
+        {NAV.map(([id, label, NavIcon, center]) => (
+          <button
+            key={id}
+            type="button"
+            className={`${activeNav === id ? 'active' : ''}${center ? ' center' : ''}`}
+            onClick={() => onNavigate(id)}
+            aria-current={activeNav === id ? 'page' : undefined}
+            aria-label={label}
+            title={label}
+          >
+            <span className="tab-icon"><NavIcon size={center ? 25 : 23} /></span>
+            <span className="nav-label">{label}</span>
+          </button>
+        ))}
+      </div>
+      <button type="button" className="nav-profile" onClick={() => onNavigate('ajustes')} aria-label="Abrir ajustes">
+        <span className="nav-avatar" aria-hidden="true">{initial || <IconUser size={20} />}</span>
+        <span className="nav-profile-text"><strong>{profileName}</strong><small>{profileHint}</small></span>
+        <IconChevronRight size={18} className="nav-profile-chev" />
+      </button>
+    </nav>
+  );
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [tab, setTab] = useState('inicio');
+  const [pageDir, setPageDir] = useState(1);
   const [txOpen, setTxOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [gateOpen, setGateOpen] = useState(false);
@@ -1002,7 +1059,14 @@ export default function App() {
   }, [user, d.summary, d.goals, d.recurring, d.txs, onboardingOpen]);
   function go(next, opts = {}) {
     if (opts.openForm) setTxOpen(true);
-    setTab(next);
+    if (next !== tab) {
+      const navIndex = (id) => {
+        const i = NAV.findIndex(([navId]) => navId === id);
+        return i === -1 ? NAV.length - 1 : i;
+      };
+      setPageDir(navIndex(next) >= navIndex(tab) ? 1 : -1);
+      setTab(next);
+    }
   }
   if (!user) return <div className="app">{splash && <Splash onDone={() => setSplash(false)} />}<Auth onLogin={handleLogin} onDemo={startDemo} initialMode={authMode} /></div>;
   if (onboardingOpen) return <div className="app"><Onboarding d={d} onDone={() => { setOnboardingOpen(false); d.load(); }} /></div>;
@@ -1013,7 +1077,12 @@ export default function App() {
     ? ((user.demo || !hasGeminiKey()) ? 'Responde con tus datos, sin IA.' : 'Habla o escribe: la IA propone y tú confirmas.')
     : SUBTITLES[tab];
   return (
-    <div className="app">
+    <div className="app app-shell">
+      <div className="app-ambient" aria-hidden="true">
+        <span className="ambient-orb ambient-gold" />
+        <span className="ambient-orb ambient-teal" />
+        <span className="ambient-orb ambient-bubble" />
+      </div>
       {splash && <Splash onDone={() => setSplash(false)} />}
       {gateOpen && (
         <div className="gate-overlay" onClick={() => setGateOpen(false)}>
@@ -1034,6 +1103,7 @@ export default function App() {
           onNo={() => { confirmDlgState.resolve(false); setConfirmDlgState(null); }}
         />
       )}
+      <div className="app-content">
       <header className="topbar"><h1><img className="logo" src="/cofre-logo.png" alt="Cofre" /> Cofre</h1>{user.demo ? <span className="demo-badge">MODO DEMO</span> : <span>{user.email}</span>}</header>
       {user.demo && (
         <div className="demo-bar" role="status">
@@ -1045,7 +1115,7 @@ export default function App() {
         </div>
       )}
       {d.error && <p className="error">{d.error}</p>}
-      <main key={tab} className="page-enter">
+      <main key={tab} className="page-enter" style={{ '--from': `${pageDir * 38}px` }}>
         <h2 className="page-title">{TITLES[tab]}</h2>
         {subtitle && <p className="page-subtitle">{subtitle}</p>}
         {tab === 'inicio' && <Home d={d} go={go} />}
@@ -1057,13 +1127,8 @@ export default function App() {
         {tab === 'ajustes' && <Settings d={d} user={user} onCreateAccount={() => leaveDemo('register')} onLogout={() => { if (user.demo) leaveDemo('login'); else { localStorage.removeItem('cofre_token'); setUser(null); } }} />}
         {tab === 'mas' && <More go={go} />}
       </main>
-      <nav className="tabbar">
-        {NAV.map(([id, label, NavIcon, center]) => (
-          <button key={id} className={`${activeNav === id ? 'active' : ''}${center ? ' center' : ''}`} onClick={() => setTab(id)}>
-            <span className="tab-icon">{NavIcon ? <NavIcon size={center ? 26 : 22} /> : <span className="tab-dots" aria-hidden="true">•••</span>}</span>{label}
-          </button>
-        ))}
-      </nav>
+      </div>
+      <LiquidNav activeNav={activeNav} user={user} onNavigate={go} />
     </div>
   );
 }
