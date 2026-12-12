@@ -254,14 +254,202 @@ button.link { background: none; color: var(--navy); padding: 8px 4px; }
 .menu-row small { display: block; color: var(--text-2); font-weight: 400; font-size: 0.95rem; margin-top: 1px; }
 .menu-row .chev { margin-left: auto; color: #6f7276; font-size: 1.1rem; display: flex; align-items: center; }
 
-/* ---------- Auth ---------- */
-.auth { max-width: 420px; margin: 48px auto 0; }
-.auth-hero { text-align: center; margin-bottom: 18px; }
-.auth-hero .logo { width: 96px; height: 96px; border-radius: 26px; box-shadow: 0 12px 30px rgba(21, 67, 79, 0.35); }
-.auth-hero h1 { margin: 14px 0 4px; font-size: 2rem; font-weight: 800; letter-spacing: -0.8px; color: var(--navy); }
-.auth-hero p { margin: 0; color: var(--text-2); }
-.auth form { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
-.auth .link { width: 100%; text-align: center; }
+/* ---------- Auth: escena líquida (2026-12-12) ----------
+   Entrada a pantalla completa sobre el azul Cofre: orbes 3D que flotan
+   y se deforman como líquido, tarjeta de cristal y transición fluida
+   entre entrar y crear cuenta (deslizamiento con desenfoque + leve
+   "wobble" de la tarjeta + los orbes se deslizan a otra posición).
+   Implementación propia en CSS puro. La accesibilidad manda: "Probar
+   sin cuenta" sigue siendo el botón principal dorado, objetivos de
+   56 px, texto grande y etiquetas visibles en cada campo. */
+.auth {
+  position: relative; overflow: hidden;
+  /* Rompe el padding de .app para ocupar toda la pantalla en móvil. */
+  margin: 0 -14px -110px;
+  min-height: 100vh; min-height: 100dvh;
+  display: flex; align-items: center; justify-content: center;
+  padding: 44px 18px calc(30px + env(safe-area-inset-bottom));
+  color: #fff;
+  background:
+    radial-gradient(460px 340px at 88% -60px, rgba(201, 162, 39, 0.28), transparent 70%),
+    radial-gradient(560px 420px at -12% 108%, rgba(77, 147, 165, 0.35), transparent 70%),
+    linear-gradient(165deg, #1e5a68 0%, var(--navy) 52%, var(--navy-deep) 100%);
+}
+@media (min-width: 900px) {
+  /* En escritorio la escena es un panel redondeado centrado. */
+  .auth {
+    margin: 26px auto 0; max-width: 640px;
+    min-height: calc(100dvh - 84px);
+    border-radius: 38px;
+    box-shadow: 0 30px 70px rgba(13, 46, 55, 0.45);
+  }
+}
+.auth-inner { position: relative; z-index: 2; width: 100%; max-width: 420px; }
+
+/* Orbes: el envoltorio se desliza entre escenas (transición), el orbe
+   interior flota y se deforma sin parar (animación). Separarlos evita
+   que la animación pise la transición. */
+.auth-orbs { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.orb-wrap { position: absolute; transition: transform 1.15s cubic-bezier(0.22, 0.9, 0.32, 1); will-change: transform; }
+.orb {
+  display: block;
+  border-radius: 58% 42% 55% 45% / 52% 58% 42% 48%;
+  animation: orbFloat 9s ease-in-out infinite alternate, orbMorph 12s ease-in-out infinite alternate;
+  will-change: transform, border-radius;
+}
+@keyframes orbFloat { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(14px, -24px, 0) scale(1.05); } }
+@keyframes orbMorph {
+  from { border-radius: 58% 42% 55% 45% / 52% 58% 42% 48%; }
+  to { border-radius: 44% 56% 42% 58% / 58% 44% 56% 42%; }
+}
+.orb-gold {
+  width: 190px; height: 190px; opacity: 0.95;
+  background: radial-gradient(circle at 32% 28%, #ffe9a8 0%, #e8c766 34%, var(--gold) 62%, #8a6d14 100%);
+  box-shadow: inset -18px -26px 46px rgba(90, 64, 0, 0.45), 0 24px 50px rgba(0, 0, 0, 0.35);
+}
+.orb-teal {
+  width: 250px; height: 250px; filter: blur(1px);
+  background: radial-gradient(circle at 32% 28%, #bfe6ee 0%, #4d93a5 38%, #1e5a68 72%, #0d2e37 100%);
+  box-shadow: inset -24px -32px 56px rgba(4, 26, 32, 0.55), 0 28px 56px rgba(0, 0, 0, 0.4);
+  animation-duration: 11s, 15s; animation-delay: -4s, -6s;
+}
+.orb-deep {
+  width: 150px; height: 150px; opacity: 0.9;
+  background: radial-gradient(circle at 34% 30%, #3d7c8c 0%, var(--navy) 58%, #081e25 100%);
+  box-shadow: inset -14px -20px 38px rgba(0, 0, 0, 0.5), 0 20px 42px rgba(0, 0, 0, 0.35);
+  animation-duration: 10s, 13s; animation-delay: -2s, -8s;
+}
+.orb-bubble {
+  width: 26px; height: 26px;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 55%, rgba(255, 255, 255, 0.06) 100%);
+  box-shadow: inset -4px -6px 10px rgba(255, 255, 255, 0.25);
+  animation-duration: 7s, 9s;
+}
+.orb-bubble.lg { width: 40px; height: 40px; animation-delay: -3s, -5s; }
+.orb-bubble.sm { width: 16px; height: 16px; animation-delay: -5s, -2s; }
+.orb-pos-gold { top: -58px; right: -50px; }
+.orb-pos-teal { bottom: -96px; left: -84px; }
+.orb-pos-deep { top: 15%; left: -78px; }
+.orb-pos-bubble1 { top: 24%; right: 12%; }
+.orb-pos-bubble2 { top: 58%; left: 7%; }
+.orb-pos-bubble3 { bottom: 18%; right: 16%; }
+/* Al pasar a entrar / crear cuenta, los orbes fluyen a otro sitio. */
+.auth[data-scene='login'] .orb-pos-gold { transform: translate(-34px, 64px) scale(0.94); }
+.auth[data-scene='login'] .orb-pos-teal { transform: translate(64px, -44px); }
+.auth[data-scene='login'] .orb-pos-deep { transform: translate(52px, 90px) scale(0.9); }
+.auth[data-scene='register'] .orb-pos-gold { transform: translate(-205px, 252px) scale(0.8); }
+.auth[data-scene='register'] .orb-pos-teal { transform: translate(158px, -128px) scale(1.08); }
+.auth[data-scene='register'] .orb-pos-deep { transform: translate(248px, 176px) scale(0.92); }
+.auth[data-scene='register'] .orb-pos-bubble1 { transform: translate(-120px, 150px); }
+.auth[data-scene='login'] .orb-pos-bubble3 { transform: translate(-90px, -110px); }
+
+/* Saludo grande, con personalidad, sin perder claridad. */
+.auth-hero { text-align: center; margin-bottom: 20px; }
+.auth-hero .logo {
+  width: 78px; height: 78px; border-radius: 23px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+  animation: orbFloat 7s ease-in-out infinite alternate;
+}
+.auth-eyebrow {
+  display: block; margin-top: 14px;
+  font-size: 0.95rem; font-weight: 800; letter-spacing: 3.5px; text-transform: uppercase;
+  color: var(--gold-soft);
+}
+.auth-heading { animation: authSlideIn 0.55s cubic-bezier(0.22, 0.9, 0.32, 1) both; }
+.auth-hero h1 {
+  margin: 6px 0 6px; color: #fff;
+  font-size: clamp(2.1rem, 9.5vw, 2.7rem); font-weight: 800; letter-spacing: -1.2px; line-height: 1.08;
+}
+.auth-hero p { margin: 0 auto; max-width: 340px; color: rgba(255, 255, 255, 0.88); font-size: 1.05rem; line-height: 1.45; }
+
+/* Tarjeta de cristal sobre los orbes. */
+.auth-card {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 28px;
+  padding: 22px 20px 16px;
+  box-shadow: 0 24px 54px rgba(4, 26, 32, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.auth-card.wobble { animation: liquidWobble 0.65s cubic-bezier(0.22, 0.9, 0.32, 1); }
+@keyframes liquidWobble {
+  0% { transform: scale(1, 1); }
+  30% { transform: scale(1.018, 0.986); }
+  55% { transform: scale(0.994, 1.01); }
+  75% { transform: scale(1.006, 0.997); }
+  100% { transform: scale(1, 1); }
+}
+/* El contenido fluye de un lado al otro con desenfoque, como líquido. */
+.auth-panel { animation: authSlideIn 0.52s cubic-bezier(0.22, 0.9, 0.32, 1) both; }
+@keyframes authSlideIn {
+  from { opacity: 0; transform: translateX(var(--from, 32px)) scale(0.985); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+
+/* Botones y campos grandes, con respuesta táctil. */
+.auth button { min-height: 56px; border-radius: 18px; font-size: 1.08rem; }
+.auth .demo-cta, .auth .auth-submit {
+  width: 100%; margin-top: 0;
+  background: linear-gradient(150deg, #e3c15c 0%, var(--gold) 55%, #b18d1d 100%);
+  color: var(--navy-deep); font-weight: 800;
+  box-shadow: 0 14px 30px rgba(201, 162, 39, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.15s ease, box-shadow 0.25s ease, opacity 0.2s ease;
+}
+.auth .secondary {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.13); color: #fff; font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.auth .link {
+  width: 100%; min-height: 48px; text-align: center;
+  color: rgba(255, 255, 255, 0.9); font-size: 1rem; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.auth .auth-back { width: auto; text-align: left; padding: 8px 12px 8px 2px; text-decoration: none; font-weight: 700; }
+.auth-switch {
+  width: 100%; min-height: 54px; margin-top: 14px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: rgba(255, 255, 255, 0.08); color: #fff; font-weight: 700; font-size: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.auth-switch .auth-switch-chev { transition: transform 0.2s ease; }
+.auth-switch:active .auth-switch-chev { transform: translateX(4px); }
+@media (hover: hover) {
+  .auth .demo-cta:hover, .auth .auth-submit:hover { transform: translateY(-1px); box-shadow: 0 18px 36px rgba(201, 162, 39, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+  .auth .secondary:hover, .auth-switch:hover { background: rgba(255, 255, 255, 0.2); }
+}
+.auth-choice-note { color: rgba(255, 255, 255, 0.88); text-align: center; line-height: 1.5; margin: 14px 4px; }
+.auth form { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.auth-field .field-label { color: #fff; font-size: 1rem; margin-bottom: 7px; transition: color 0.2s ease; }
+.auth-field:focus-within .field-label { color: var(--gold-soft); }
+.auth input {
+  width: 100%; min-height: 56px; padding: 14px 16px;
+  border-radius: 16px; border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.97); color: var(--text); font-size: 1.05rem;
+  transition: border-color 0.2s ease, box-shadow 0.25s ease, transform 0.2s ease;
+}
+.auth input:focus {
+  outline: none; border-color: var(--gold);
+  box-shadow: 0 0 0 4px rgba(201, 162, 39, 0.38);
+  transform: translateY(-1px);
+}
+.auth .error { margin: 0; animation: authShake 0.4s ease; }
+@keyframes authShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  55% { transform: translateX(5px); }
+  80% { transform: translateX(-3px); }
+}
+.auth-trust { text-align: center; margin: 18px 8px 0; }
+.auth-trust small { color: rgba(255, 255, 255, 0.78); }
+
+/* Movimiento reducido: orbes quietos, sin deslizamientos ni wobble. */
+@media (prefers-reduced-motion: reduce) {
+  .auth-orbs .orb, .auth-hero .logo, .splash-orb { animation: none; }
+  .orb-wrap { transition: none; }
+}
 
 /* ---------- Barra inferior de pestañas ---------- */
 nav.tabbar {
@@ -341,12 +529,35 @@ nav.tabbar button.center.active .tab-icon { box-shadow: 0 0 0 3px rgba(201, 162,
 /* Splash al abrir la app: logo a pantalla completa sobre el azul Cofre.
    Sale solo en fundido (~0,8 s) o al tocar. */
 .splash {
-  position: fixed; inset: 0; z-index: 100;
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   background: linear-gradient(160deg, #1e5a68 0%, var(--navy) 55%, var(--navy-deep) 100%);
   color: #fff; cursor: pointer;
   animation: splashOut 0.35s ease 0.8s forwards;
 }
+/* Acento de orbes líquidos en el splash, como en la entrada. */
+.splash-orb {
+  position: absolute; pointer-events: none;
+  border-radius: 58% 42% 55% 45% / 52% 58% 42% 48%;
+  animation: orbFloat 8s ease-in-out infinite alternate, orbMorph 11s ease-in-out infinite alternate;
+}
+.splash-orb-gold {
+  width: 175px; height: 175px; top: -52px; right: -42px; opacity: 0.92;
+  background: radial-gradient(circle at 32% 28%, #ffe9a8 0%, #e8c766 34%, var(--gold) 62%, #8a6d14 100%);
+  box-shadow: inset -16px -24px 42px rgba(90, 64, 0, 0.45), 0 22px 46px rgba(0, 0, 0, 0.35);
+}
+.splash-orb-teal {
+  width: 225px; height: 225px; bottom: -82px; left: -72px; filter: blur(1px);
+  background: radial-gradient(circle at 32% 28%, #bfe6ee 0%, #4d93a5 38%, #1e5a68 72%, #0d2e37 100%);
+  box-shadow: inset -22px -30px 52px rgba(4, 26, 32, 0.55), 0 26px 52px rgba(0, 0, 0, 0.4);
+  animation-duration: 10s, 14s; animation-delay: -4s, -6s;
+}
+.splash-orb-bubble {
+  width: 30px; height: 30px; top: 26%; left: 14%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 55%, rgba(255, 255, 255, 0.06) 100%);
+  animation-duration: 7s, 9s; animation-delay: -3s, -5s;
+}
+.splash-logo, .splash-name, .splash-tag { position: relative; z-index: 1; }
 .splash-logo {
   width: 110px; height: 110px; border-radius: 28px;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
@@ -448,7 +659,5 @@ small { font-size: 0.95rem; }
 /* Confirmación visible tras guardar un gasto. */
 .saved-note { background: var(--green-soft); color: #166534; border-radius: 12px; padding: 10px 14px; font-weight: 600; font-size: 0.95rem; }
 
-/* Pantalla de elección al abrir la app: probar sin cuenta, primero. */
-.auth-choice { max-width: 560px; margin: 0 auto; padding: 40px 18px; text-align: center; }
-.auth-choice h2 { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.5px; margin: 14px 0 8px; }
-.auth-choice p { color: var(--text-2); font-size: 1rem; line-height: 1.5; }
+/* Pantalla de elección al abrir la app: probar sin cuenta, primero.
+   Su estilo vive en la sección "Auth: escena líquida" de arriba. */

@@ -41,6 +41,24 @@ function useData(user) {
   return { summary, txs, cats, accounts, goals, recurring, budgets, month, setMonth, load, error, setError };
 }
 
+// Orbes líquidos de fondo de la entrada: esferas 3D abstractas que
+// flotan y se deforman despacio (CSS puro, sin canvas). Al cambiar
+// entre entrar y crear cuenta, los orbes se deslizan a otra posición
+// y la tarjeta hace un leve "wobble" de líquido. Con movimiento
+// reducido, todo queda quieto (ver styles.css).
+function AuthOrbs() {
+  return (
+    <div className="auth-orbs" aria-hidden="true">
+      <span className="orb-wrap orb-pos-gold"><span className="orb orb-gold" /></span>
+      <span className="orb-wrap orb-pos-teal"><span className="orb orb-teal" /></span>
+      <span className="orb-wrap orb-pos-deep"><span className="orb orb-deep" /></span>
+      <span className="orb-wrap orb-pos-bubble1"><span className="orb orb-bubble lg" /></span>
+      <span className="orb-wrap orb-pos-bubble2"><span className="orb orb-bubble" /></span>
+      <span className="orb-wrap orb-pos-bubble3"><span className="orb orb-bubble sm" /></span>
+    </div>
+  );
+}
+
 function Auth({ onLogin, onDemo, initialMode = 'login' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -49,48 +67,90 @@ function Auth({ onLogin, onDemo, initialMode = 'login' }) {
   // registro). El formulario aparece al pulsar "Ya tengo cuenta".
   const [view, setView] = useState(initialMode === 'login' ? 'choice' : initialMode);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Dirección del deslizamiento líquido: 1 = hacia delante (crear
+  // cuenta), -1 = hacia atrás (entrar / volver).
+  const [dir, setDir] = useState(1);
+  const [wobble, setWobble] = useState(false);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    setWobble(true);
+    const t = setTimeout(() => setWobble(false), 700);
+    return () => clearTimeout(t);
+  }, [view, mode]);
   async function submit(e) {
     e.preventDefault();
+    if (busy) return;
     setError('');
+    setBusy(true);
     try {
       const d = await post(`/api/auth/${mode}`, { email, password });
       localStorage.setItem('cofre_token', d.token);
       onLogin(d.user, { isNew: mode === 'register' });
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(err.message); setBusy(false); }
   }
-  function pickMode(next) { setMode(next); setView(next); setError(''); }
+  function go(nextView, nextMode, direction) {
+    setDir(direction);
+    if (nextMode) setMode(nextMode);
+    setView(nextView);
+    setError('');
+  }
+  const scene = view === 'choice' ? 'choice' : mode;
+  const heading = scene === 'choice'
+    ? { title: 'Hola.', sub: 'Tu dinero, tus metas y tus gastos. Sin complicaciones.' }
+    : mode === 'login'
+      ? { title: 'Hola de nuevo', sub: 'Qué bien verte por aquí. Entra con tu correo.' }
+      : { title: 'Encantado de conocerte', sub: 'Crea tu cuenta en un momento. Es gratis.' };
   return (
-    <div className="auth">
-      <div className="auth-hero">
-        <img className="logo" src="/cofre-logo.png" alt="Cofre" />
-        <h1>Cofre</h1>
-        <p>Tu dinero, tus metas y tus gastos. Sin complicaciones.</p>
+    <div className="auth" data-scene={scene}>
+      <AuthOrbs />
+      <div className="auth-inner">
+        <div className="auth-hero">
+          <img className="logo" src="/cofre-logo.png" alt="Cofre" />
+          <span className="auth-eyebrow">Cofre</span>
+          <div key={scene} className="auth-heading" style={{ '--from': `${dir * 34}px` }}>
+            <h1>{heading.title}</h1>
+            <p>{heading.sub}</p>
+          </div>
+        </div>
+        <div className={`auth-card${wobble ? ' wobble' : ''}`}>
+          <div key={`${view}-${mode}`} className="auth-panel" style={{ '--from': `${dir * 40}px` }}>
+            {view === 'choice' ? (
+              <>
+                <button className="demo-cta" onClick={onDemo}><IconEye size={21} className="icon-inline-sm" /> Probar sin cuenta</button>
+                <p className="auth-choice-note">Explora la app con datos de ejemplo. Nada se guarda hasta que crees tu cuenta.</p>
+                <button className="secondary" onClick={() => go('login', 'login', 1)}>Ya tengo cuenta</button>
+                <button className="link" onClick={() => go('register', 'register', 1)}>¿No tienes cuenta? Crear una</button>
+              </>
+            ) : (
+              <>
+                <button className="link auth-back" onClick={() => go('choice', null, -1)}>‹ Volver</button>
+                <form onSubmit={submit}>
+                  <div className="auth-field">
+                    <label className="field-label" htmlFor="auth-email">Tu correo</label>
+                    <input id="auth-email" type="email" inputMode="email" autoComplete="email" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                  </div>
+                  <div className="auth-field">
+                    <label className="field-label" htmlFor="auth-password">Tu contraseña</label>
+                    <input id="auth-password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder="Mínimo 6 caracteres" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                  </div>
+                  {error && <p className="error" role="alert">{error}</p>}
+                  <button type="submit" className="auth-submit" disabled={busy}>
+                    {busy ? (mode === 'login' ? 'Entrando…' : 'Creando tu cuenta…') : (mode === 'login' ? 'Entrar' : 'Crear mi cuenta')}
+                  </button>
+                </form>
+                <button className="auth-switch" onClick={() => go(mode === 'login' ? 'register' : 'login', mode === 'login' ? 'register' : 'login', mode === 'login' ? 1 : -1)}>
+                  {mode === 'login' ? '¿No tienes cuenta? Crear una' : '¿Ya tienes cuenta? Entrar'}
+                  <IconChevronRight size={18} className="auth-switch-chev" />
+                </button>
+                <button className="link" onClick={onDemo}><IconEye size={16} className="icon-inline-sm" /> O prueba sin cuenta</button>
+              </>
+            )}
+          </div>
+        </div>
+        <p className="auth-trust"><small>Tus datos están cifrados. Puedes borrarlos cuando quieras.</small></p>
       </div>
-      {view === 'choice' ? (
-        <div className="card auth-choice">
-          <button className="demo-cta primary-big" onClick={onDemo}><IconEye size={20} className="icon-inline-sm" /> Probar sin cuenta</button>
-          <p>Explora la app con datos de ejemplo. Nada se guarda hasta que crees tu cuenta.</p>
-          <button className="secondary" onClick={() => pickMode('login')}>Ya tengo cuenta</button>
-          <p><small>Tus datos están cifrados. Puedes borrarlos cuando quieras.</small></p>
-        </div>
-      ) : (
-        <div className="card">
-          <button className="link" onClick={() => setView('choice')}>‹ Volver</button>
-          <form onSubmit={submit}>
-            <label className="field-label" htmlFor="auth-email">Tu correo</label>
-            <input id="auth-email" type="email" placeholder="tu@correo.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
-            <label className="field-label" htmlFor="auth-password">Tu contraseña</label>
-            <input id="auth-password" type="password" placeholder="Mínimo 6 caracteres" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            {error && <p className="error">{error}</p>}
-            <button type="submit">{mode === 'login' ? 'Entrar' : 'Crear mi cuenta'}</button>
-          </form>
-          <button className="link" onClick={() => pickMode(mode === 'login' ? 'register' : 'login')}>
-            {mode === 'login' ? '¿No tienes cuenta? Crear una' : '¿Ya tienes cuenta? Entrar'}
-          </button>
-          <p><small>Tus datos están cifrados. Puedes borrarlos cuando quieras.</small></p>
-          <button className="link" onClick={onDemo}><IconEye size={15} className="icon-inline-sm" /> O prueba sin cuenta</button>
-        </div>
-      )}
     </div>
   );
 }
@@ -862,6 +922,9 @@ function ConfirmSheet({ message, onYes, onNo }) {
 function Splash({ onDone }) {
   return (
     <div className="splash" onClick={onDone} aria-hidden="true">
+      <span className="splash-orb splash-orb-gold" />
+      <span className="splash-orb splash-orb-teal" />
+      <span className="splash-orb splash-orb-bubble" />
       <img className="splash-logo" src="/cofre-logo.png" alt="" />
       <span className="splash-name">Cofre</span>
       <span className="splash-tag">Tu dinero, tus metas</span>
