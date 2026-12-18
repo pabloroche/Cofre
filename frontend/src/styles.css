@@ -1238,3 +1238,70 @@ nav.tabbar.liquid-nav button.active .tab-icon { transform: translateY(-1px) scal
 @media (prefers-reduced-motion: reduce) {
   .onb::before, .onb::after { animation: none !important; }
 }
+
+/* ---------- Cuestionario de iniciación (2026-12-18) ----------
+   Bienvenida + 6 preguntas + resumen, una por pantalla. Misma pieza
+   líquida que la entrada: la pregunta entra deslizándose con un leve
+   desenfoque (desde la derecha al avanzar, desde la izquierda al
+   volver), botones Sí/No enormes y salida siempre visible. */
+.onb-screen { animation: onbIn 0.45s cubic-bezier(0.22, 0.9, 0.32, 1) both; }
+.onb-screen.back { animation-name: onbInBack; }
+@keyframes onbIn {
+  from { opacity: 0; transform: translateX(30px); filter: blur(5px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes onbInBack {
+  from { opacity: 0; transform: translateX(-30px); filter: blur(5px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+.onb-logo {
+  width: 84px; height: 84px; border-radius: 22px; display: block;
+  margin: 2px 0 18px;
+  box-shadow: 0 16px 34px rgba(21, 67, 79, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  animation: orbFloat 7s ease-in-out infinite alternate;
+}
+.onb .field-label { margin-top: 16px; }
+.onb-choice { display: flex; gap: 10px; margin: 4px 0 6px; }
+.onb-choice button {
+  flex: 1; min-height: 64px; border-radius: 18px; padding: 12px 10px;
+  font-size: 1.05rem; font-weight: 800; color: var(--navy);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.62));
+  border: 2px solid rgba(21, 67, 79, 0.18);
+  box-shadow: 0 10px 24px rgba(21, 67, 79, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.onb-choice button:active { transform: scale(0.97); }
+.onb-choice button.active {
+  background: linear-gradient(150deg, #1e5a68, var(--navy));
+  border-color: var(--gold); color: #fff;
+}
+.onb-reveal { animation: gateIn 0.4s cubic-bezier(0.22, 0.9, 0.32, 1) both; }
+.onb-secondary {
+  width: 100%; min-height: 56px; margin-top: 10px; border-radius: 16px;
+  font-size: 1.05rem; font-weight: 800; color: var(--navy);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.62));
+  border: 2px solid rgba(21, 67, 79, 0.18);
+  box-shadow: 0 10px 24px rgba(21, 67, 79, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.onb-secondary:active { transform: scale(0.98); }
+.onb-center-link { display: block; margin: 6px auto 0; min-height: 48px; font-size: 1rem; }
+.onb-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid rgba(21, 67, 79, 0.1);
+}
+.onb-nav button.link { min-height: 48px; padding: 10px 6px; font-size: 1rem; font-weight: 700; }
+.onb .onb-chip { min-height: 52px; padding: 10px 16px; font-size: 1rem; }
+.onb-summary { margin: 0 0 16px; }
+.onb-hero-line { font-size: 1.25rem; font-weight: 800; color: var(--navy); margin: 0 0 12px; }
+.onb-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 0; border-top: 1px solid rgba(21, 67, 79, 0.09);
+  font-size: 1.02rem;
+}
+.onb-row span { flex: 1; color: var(--text-2); font-weight: 600; }
+.onb-row strong { color: var(--navy); text-align: right; }
+@media (prefers-reduced-motion: reduce) {
+  .onb-screen, .onb-reveal, .onb-logo { animation: none !important; }
+  .onb-choice button, .onb-secondary { transition: none !important; }
+}

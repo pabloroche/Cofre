@@ -1055,8 +1055,15 @@ export default function App() {
     try { if (localStorage.getItem('cofre_onboarding_done') === '1') return; } catch { /* sin almacenamiento */ return; }
     if (!d.summary) return;
     const empty = Number(d.summary.balance_cents) === 0 && d.goals.length === 0 && d.recurring.length === 0 && d.txs.length === 0;
-    if (empty) setOnboardingOpen(true);
-  }, [user, d.summary, d.goals, d.recurring, d.txs, onboardingOpen]);
+    // Si el cuestionario quedó a medias en esta cuenta, se reanuda
+    // donde se dejó aunque ya se haya creado algún dato.
+    let resume = false;
+    try {
+      const p = JSON.parse(localStorage.getItem('cofre_onb_progress') || 'null');
+      resume = !!(p && d.accounts[0] && p.accountId === d.accounts[0].id && p.step && p.step !== 'done');
+    } catch { /* sin progreso guardado */ }
+    if (empty || resume) setOnboardingOpen(true);
+  }, [user, d.summary, d.goals, d.recurring, d.txs, d.accounts, onboardingOpen]);
   function go(next, opts = {}) {
     if (opts.openForm) setTxOpen(true);
     if (next !== tab) {
